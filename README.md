@@ -4,9 +4,8 @@ A modern, privacy-first, production-oriented online PDF utility platform built w
 
 ---
 
-## 1. Complete 15-Tool PDF Suite (Phase 1 & Phase 2 — All Functional & Tested)
+## 1. Phase 1 Implemented PDF Tools (All 8 Functional & Tested)
 
-### Phase 1: Essential PDF Tools (8 Tools)
 | Route | Tool | Engine & Capabilities |
 | :--- | :--- | :--- |
 | `/merge-pdf` | **Merge PDF** | Upload multiple PDFs, drag-and-drop reorder, preview page counts, merge losslessly (`pdf-lib`). |
@@ -18,16 +17,7 @@ A modern, privacy-first, production-oriented online PDF utility platform built w
 | `/delete-pdf-pages` | **Delete PDF Pages** | Click thumbnails or enter ranges (`2, 4-6`) to remove unwanted pages while preventing empty-document deletion. |
 | `/watermark-pdf` | **Watermark PDF** | Stamp custom text with live page-overlay preview, font size, color, opacity, angle, placement (including tiled grid), and page scope. |
 
-### Phase 2: Document Conversion, Security & Advanced Organization (7 Tools)
-| Route | Tool | Engine & Capabilities |
-| :--- | :--- | :--- |
-| `/word-to-pdf` | **Word to PDF** | Convert `.docx` and `.doc` files into print-ready PDFs via server-side headless **LibreOffice Writer** (isolated per-job profile) with automatic built-in OOXML `.docx` layout fallback. |
-| `/pdf-to-word` | **PDF to Word** | Reconstruct headings, paragraphs, font sizes, bold/italic styles, indentation, and page dimensions from selectable PDFs into genuine editable `.docx` files, with transparent scanned-page snapshot handling. |
-| `/protect-pdf` | **Protect PDF** | Encrypt PDF files locally with ISO 32000-1 **128-bit AES (`AESV2`)** open and owner password protection plus granular printing, copying, and modification permissions (`pdfCrypto.js`). |
-| `/unlock-pdf` | **Unlock PDF** | Cryptographically verify user or owner passwords (supporting RC4-40/128, AES-128, and AES-256 Revision 5/6) to unlock PDFs when explicitly authorized—never bypasses access controls without valid credentials. |
-| `/organize-pdf` | **Organize PDF** | All-in-one visual workspace to drag-and-drop reorder pages, rotate 90°, duplicate pages, insert blank pages, append pages from additional PDFs, and delete unwanted pages. |
-| `/pdf-page-numbers` | **PDF Page Numbers** | Stamp customizable header or footer page numbers across 6 positions with live preview, format templates (`Page 1 of N`, `1 / N`, `1`), font/color controls, starting number, and cover-page skipping. |
-| `/pdf-to-text` | **PDF to Text** | Extract UTF-8 selectable plain text with geometric line/paragraph ordering, custom page ranges, word/character counts, one-click clipboard copy, and `.txt` download. |
+> **Roadmap Transparency:** Phase 2 tools (`Word to PDF`, `PDF to Word`, `Protect PDF`, `Unlock PDF`, `Organize PDF`, `PDF Page Numbers`, `PDF to Text`) are clearly badged as **Phase 2 Roadmap** and are not shown as active until implemented and tested.
 
 ---
 
@@ -36,26 +26,26 @@ A modern, privacy-first, production-oriented online PDF utility platform built w
 ```text
 easypdftoolsonline.com/
 ├── frontend/                   # React 18 + Vite 6 + Tailwind CSS 4 SPA
-│   ├── public/                 # favicon.svg, robots.txt, sitemap.xml (all 15 tool routes)
+│   ├── public/                 # favicon.svg, robots.txt, sitemap.xml
 │   ├── src/
 │   │   ├── components/         # Header, Footer, ToolCard, FileDropzone, ToolPageLayout, SeoHead, AdSlot
 │   │   ├── layouts/            # MainLayout + optional early-access auth modal
 │   │   ├── pages/              # HomePage, AllToolsPage, PricingPage, About, Contact, Privacy, Terms, 404
 │   │   ├── services/           # pdfEngine.js, pdfPreviewService.js, fileValidation.js, toolsCatalog.js, api.js
-│   │   ├── tools/              # 15 dedicated Phase 1 & Phase 2 PDF tool workspaces
-│   │   └── utils/              # pageRanges.js, pdfCrypto.js (AES-128/256), docxEngine.js (OOXML <-> PDF)
-│   ├── tests/                  # Automated frontend PDF/DOCX/AES engine & validator tests
+│   │   ├── tools/              # 8 dedicated Phase 1 PDF tool workspaces
+│   │   └── utils/              # pageRanges.js
+│   ├── tests/                  # Automated frontend PDF engine & validator tests
 │   └── vercel.json             # Vercel SPA routing & security headers
 │
 ├── backend/                    # Node.js + Express REST API
-│   ├── controllers/            # pdfController.js (14 REST endpoints), telemetryController.js
-│   ├── middleware/             # uploadMiddleware.js (UUID + PDF/Image/Word magic-byte checks), rateLimiter.js
+│   ├── controllers/            # pdfController.js, telemetryController.js
+│   ├── middleware/             # uploadMiddleware.js (UUID + magic-byte checks), rateLimiter.js, errorMiddleware.js
 │   ├── models/                 # User.js, ProcessingHistory.js, Subscription.js, Usage.js
 │   ├── routes/                 # pdfRoutes.js, telemetryRoutes.js
-│   ├── services/               # pdfBackendService.js (pdf-lib, Sharp, Ghostscript, LibreOffice), r2StorageService.js
-│   ├── tests/                  # Automated API, PDF/Word/AES manipulation & security test suite
-│   ├── utils/                  # db.js, fileCleanup.js, pdfCrypto.js, docxEngine.js
-│   ├── Dockerfile              # Production image with Ghostscript, LibreOffice Writer, QPDF & Poppler
+│   ├── services/               # pdfBackendService.js (pdf-lib, Sharp, Ghostscript), r2StorageService.js
+│   ├── tests/                  # Automated API, PDF manipulation & security test suite
+│   ├── utils/                  # db.js, fileCleanup.js (immediate + 15-min retention sweeper)
+│   ├── Dockerfile              # Production image with Ghostscript & LibreOffice pre-installed
 │   ├── ecosystem.config.cjs    # PM2 cluster configuration
 │   ├── .env.example            # Safe placeholder environment variables
 │   ├── app.js
@@ -87,7 +77,7 @@ cd frontend
 npm install
 npm run dev
 ```
-Open `http://localhost:5173` in your browser. All 15 PDF tools work immediately—even without MongoDB configured.
+Open `http://localhost:5173` in your browser. All 8 PDF tools work immediately—even without MongoDB configured.
 
 ### 3. Run Automated Tests
 ```bash
@@ -118,20 +108,17 @@ npm --prefix backend test
 
 ## 5. Production Deployment
 
-### Frontend → Vercel (Supports Both `$0` Frontend-Only Mode & Full-Stack Mode)
+### Frontend → Vercel
 1. Import the repository into Vercel and set **Root Directory** to `frontend`.
 2. Add Environment Variables in Vercel Project Settings:
-   - **For `$0` Frontend-Only Launch (No VPS needed):**
-     - `VITE_SITE_URL=https://easypdftoolsonline.com`
-     - `VITE_ADSENSE_ENABLED=false` (enable only after AdSense approval)
-     - *(Leave `VITE_API_BASE_URL` unset! All 15 PDF tools—including in-browser `.docx` Word-to-PDF—will automatically execute 100% client-side with zero dead `/api` calls, and Contact Us will use direct `mailto:` or optional `VITE_CONTACT_FORM_ENDPOINT` such as a free Formspree URL.)*
-   - **When Upgrading Later to Full-Stack VPS Mode:**
-     - Add `VITE_API_BASE_URL=https://api.easypdftoolsonline.com/api`
-3. Deploy. `frontend/vercel.json` automatically configures SPA rewrites, `/ads.txt` passthrough, immutable asset caching, and security headers.
+   - `VITE_API_BASE_URL=https://api.easypdftoolsonline.com/api`
+   - `VITE_SITE_URL=https://easypdftoolsonline.com`
+   - `VITE_ADSENSE_ENABLED=false` (enable only after AdSense approval)
+3. Deploy. `frontend/vercel.json` automatically configures SPA rewrites, immutable asset caching, and security headers.
 
 ### Backend → VPS (DigitalOcean / Hetzner)
 
-#### Option A: Docker Compose (Recommended — includes Ghostscript, LibreOffice Writer, QPDF & Poppler)
+#### Option A: Docker Compose (Recommended — includes Ghostscript & LibreOffice)
 ```bash
 cp backend/.env.example backend/.env
 # Edit backend/.env: set NODE_ENV=production, MONGODB_URI=..., CLIENT_URL=https://easypdftoolsonline.com
@@ -141,7 +128,7 @@ Notice `docker-compose.yml` mounts `/app/uploads` and `/app/temp` on ephemeral `
 
 #### Option B: Bare-Metal Node.js + PM2
 ```bash
-sudo apt update && sudo apt install -y ghostscript libreoffice-writer qpdf poppler-utils
+sudo apt update && sudo apt install -y ghostscript libreoffice-writer
 cd backend
 npm ci --omit=dev
 npx pm2 start ecosystem.config.cjs --env production
@@ -159,30 +146,3 @@ R2_SECRET_ACCESS_KEY=your_secret_key
 R2_BUCKET_NAME=easypdftools-temp
 ```
 Configure an R2 Object Lifecycle Rule on the bucket to auto-expire objects after 1 day as an additional safeguard.
-
----
-
-## 6. Google AdSense Monetization Checklist
-
-The platform is pre-wired with policy-compliant AdSense support (`AdSenseScriptLoader`, `<ins class="adsbygoogle">` slots in `AdSlot.jsx`, `public/ads.txt`, cookie consent with non-personalized ad fallback, rich editorial tool guides, `/guides` tutorials hub, and required Privacy Policy opt-out disclosures).
-
-1. **Deploy & Index First:**
-   - Deploy on your custom top-level domain (`https://easypdftoolsonline.com`) and submit `https://easypdftoolsonline.com/sitemap.xml` in **Google Search Console**.
-2. **Submit Site for AdSense Review:**
-   - Create your account at [Google AdSense](https://adsense.google.com/) and copy your Publisher ID (`ca-pub-XXXXXXXXXXXXXXXX`).
-   - In Vercel Environment Variables, set:
-     ```env
-     VITE_ADSENSE_CLIENT_ID=ca-pub-XXXXXXXXXXXXXXXX
-     VITE_ADSENSE_ENABLED=false
-     ```
-     *(Keeping `VITE_ADSENSE_ENABLED=false` during review automatically injects Google's verification `<meta name="google-adsense-account">` tag and `adsbygoogle.js` script without rendering blank ad slots before approval.)*
-   - Uncomment the line in `frontend/public/ads.txt` and replace `pub-0000000000000000` with your real `pub-XXXXXXXXXXXXXXXX` ID, then redeploy.
-3. **Enable EEA / UK Consent (GDPR CMP):**
-   - Inside your AdSense dashboard, navigate to **Privacy & messaging → European regulations** and turn on Google's built-in certified TCF v2.2 consent message.
-4. **Activate Live Ad Units After Approval:**
-   - Create a responsive Display Ad Unit in AdSense, copy its numeric slot ID, and update Vercel Environment Variables:
-     ```env
-     VITE_ADSENSE_ENABLED=true
-     VITE_ADSENSE_DEFAULT_SLOT=1234567890
-     ```
-   - Redeploy to begin serving live ads cleanly below tool workspaces.

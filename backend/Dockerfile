@@ -1,11 +1,9 @@
 FROM node:22-bookworm-slim
 
-# Install Ghostscript, LibreOffice Writer (Word-to-PDF), QPDF, and Poppler utilities
+# Install Ghostscript (PDF compression/optimization) and LibreOffice Writer (Phase 2 Word-to-PDF)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ghostscript \
     libreoffice-writer \
-    qpdf \
-    poppler-utils \
     fonts-dejavu-core \
     ca-certificates \
     curl \

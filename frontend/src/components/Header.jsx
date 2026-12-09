@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { Menu, X, ChevronDown, Sparkles, ShieldCheck } from 'lucide-react';
-import { ALL_TOOLS } from '../services/toolsCatalog';
+import { PHASE_1_TOOLS } from '../services/toolsCatalog';
 import ToolIcon from './ToolIcon';
 
 export default function Header({ onOpenAuthModal }) {
@@ -58,11 +58,11 @@ export default function Header({ onOpenAuthModal }) {
             </Link>
 
             {toolsDropdownOpen && (
-              <div className="absolute left-1/2 top-full w-[720px] -translate-x-1/2 pt-2">
+              <div className="absolute left-1/2 top-full w-[540px] -translate-x-1/2 pt-2">
                 <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xl shadow-slate-900/10">
                   <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2.5">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                      Complete PDF Suite ({ALL_TOOLS.length} Active Tools)
+                      Essential PDF Suite
                     </span>
                     <Link
                       to="/tools"
@@ -72,8 +72,8 @@ export default function Header({ onOpenAuthModal }) {
                       View all tools →
                     </Link>
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {ALL_TOOLS.map((tool) => (
+                  <div className="grid grid-cols-2 gap-2">
+                    {PHASE_1_TOOLS.map((tool) => (
                       <Link
                         key={tool.id}
                         to={tool.slug}
@@ -99,9 +99,6 @@ export default function Header({ onOpenAuthModal }) {
             )}
           </div>
 
-          <NavLink to="/guides" className={navLinkClass}>
-            Guides
-          </NavLink>
           <NavLink to="/pricing" className={navLinkClass}>
             Pricing
           </NavLink>
@@ -168,7 +165,7 @@ export default function Header({ onOpenAuthModal }) {
               All PDF Tools
             </NavLink>
             <div className="grid grid-cols-2 gap-1.5 pl-2 pt-1">
-              {ALL_TOOLS.map((tool) => (
+              {PHASE_1_TOOLS.map((tool) => (
                 <Link
                   key={tool.id}
                   to={tool.slug}
@@ -180,13 +177,6 @@ export default function Header({ onOpenAuthModal }) {
                 </Link>
               ))}
             </div>
-            <NavLink
-              to="/guides"
-              onClick={() => setMobileMenuOpen(false)}
-              className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
-            >
-              PDF Guides
-            </NavLink>
             <NavLink
               to="/pricing"
               onClick={() => setMobileMenuOpen(false)}

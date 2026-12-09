@@ -8,7 +8,7 @@ export default function PricingPage() {
     <>
       <SeoHead
         title="Pricing — Free Online PDF Tools"
-        description="Use all 15 PDF tools on Easy PDF Tools Online for free without creating an account. Learn about our upcoming Pro OCR & Cloud tier."
+        description="Use all 8 essential PDF tools on Easy PDF Tools Online for free without creating an account. Learn about our upcoming Pro tier."
         path="/pricing"
       />
 
@@ -41,17 +41,17 @@ export default function PricingPage() {
                 <span className="text-sm font-medium text-slate-500">/ forever</span>
               </div>
               <p className="mt-3 text-sm text-slate-600">
-                Full access to all 15 Phase 1 & Phase 2 PDF utilities at zero cost.
+                Full access to all 8 essential PDF utilities directly in your browser.
               </p>
 
               <ul className="mt-6 space-y-3 text-sm text-slate-700">
                 {[
-                  'Merge, Split, Organize, Rotate & Delete PDF Pages',
-                  'Word to PDF, PDF to Word (.docx) & PDF to Text (.txt)',
-                  'AES-128 Protect PDF & Authorized Password Unlock',
-                  'Compress PDF with honest byte-size comparison',
-                  'JPG/PNG to PDF, PDF to high-res JPG, Watermark & Page Numbers',
-                  'Up to 50 MB per document • Zero watermarks • No signup required',
+                  'Merge, Split, Rotate & Delete PDF Pages',
+                  'Compress PDF with honest size comparison',
+                  'JPG/PNG to PDF & PDF to high-res JPG + ZIP',
+                  'Custom text Watermark PDF with live preview',
+                  'Up to 50 MB per document, up to 20 files per batch',
+                  'Zero watermarks & no mandatory account signup',
                 ].map((feature) => (
                   <li key={feature} className="flex items-start gap-2.5">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
@@ -75,7 +75,7 @@ export default function PricingPage() {
               <div className="flex items-center justify-between">
                 <h2 className="text-xl font-bold text-slate-900">Pro Workspace</h2>
                 <span className="inline-flex items-center gap-1 rounded-full bg-slate-200/80 px-3 py-1 text-xs font-semibold text-slate-700">
-                  <Sparkles className="h-3 w-3" /> Future Pro Roadmap
+                  <Sparkles className="h-3 w-3" /> Phase 2 Roadmap
                 </span>
               </div>
               <div className="mt-4 flex items-baseline gap-1">
@@ -88,11 +88,11 @@ export default function PricingPage() {
 
               <ul className="mt-6 space-y-3 text-sm text-slate-600">
                 {[
-                  'Everything in the 15-tool Free Web Suite',
-                  'Tesseract multi-language OCR for scanned paper PDFs',
-                  'Batch cloud conversions up to 100 files at once',
+                  'Everything in the Free Web Suite',
+                  'Word to PDF & PDF to Word (LibreOffice engine)',
+                  'AES-256 PDF Password Protection & Authorized Unlock',
+                  'Tesseract OCR for scanned non-selectable PDFs',
                   'Larger 250 MB upload limits & ad-free workspace',
-                  'Digital e-signatures & team shared templates',
                   'Optional encrypted processing history across devices',
                 ].map((feature) => (
                   <li key={feature} className="flex items-start gap-2.5">

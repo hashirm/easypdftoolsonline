@@ -3,18 +3,11 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { X, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
-import { AdSenseScriptLoader } from '../components/AdSlot';
-import CookieConsentBanner, {
-  getStoredCookieConsent,
-  setStoredCookieConsent,
-} from '../components/CookieConsentBanner';
 
 export default function MainLayout() {
   const [authModalMode, setAuthModalMode] = useState(null);
   const [authEmail, setAuthEmail] = useState('');
   const [authSubmitted, setAuthSubmitted] = useState(false);
-  const [cookieConsent, setCookieConsent] = useState(() => getStoredCookieConsent());
-  const [cookieBannerOpen, setCookieBannerOpen] = useState(() => !getStoredCookieConsent());
   const { pathname } = useLocation();
 
   useEffect(() => {
@@ -27,27 +20,15 @@ export default function MainLayout() {
     setAuthEmail('');
   };
 
-  const handleSelectCookieConsent = (choice) => {
-    setStoredCookieConsent(choice);
-    setCookieConsent(choice);
-    setCookieBannerOpen(false);
-  };
-
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
-      <AdSenseScriptLoader consentMode={cookieConsent || 'undecided'} />
       <Header onOpenAuthModal={(mode) => setAuthModalMode(mode)} />
       <main className="flex-1">
         <Outlet />
       </main>
-      <Footer onOpenCookiePreferences={() => setCookieBannerOpen(true)} />
+      <Footer />
 
-      <CookieConsentBanner
-        visible={cookieBannerOpen}
-        onSelectConsent={handleSelectCookieConsent}
-      />
-
-      {/* Optional Login / Sign Up Modal (Anonymous-first design) */}
+      {/* Optional Login / Sign Up Modal (Phase 1 anonymous-first design) */}
       {authModalMode && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
@@ -70,11 +51,10 @@ export default function MainLayout() {
                 <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
                   <CheckCircle2 className="h-6 w-6" />
                 </div>
-                <h2 className="text-xl font-bold text-slate-900">All 15 Tools Are Unlocked!</h2>
+                <h2 className="text-xl font-bold text-slate-900">All Tools Are Unlocked!</h2>
                 <p className="mt-2 text-sm text-slate-600">
-                  All 15 PDF utilities on <strong>Easy PDF Tools Online</strong> are 100% free to
-                  use without creating an account. Cloud workspace accounts will launch alongside
-                  upcoming Pro OCR features.
+                  All 8 PDF tools on <strong>Easy PDF Tools Online</strong> are 100% free to use
+                  without creating an account. Cloud workspace accounts will launch alongside Phase 2 Pro features.
                 </p>
                 <button
                   type="button"
@@ -94,8 +74,8 @@ export default function MainLayout() {
                     {authModalMode === 'login' ? 'Welcome Back' : 'Create Optional Account'}
                   </h2>
                   <p className="mt-1 text-sm text-slate-500">
-                    No account is required to merge, split, compress, convert, protect, or edit
-                    PDFs. Join our early access list for cloud history and batch Pro tools.
+                    No account is required to merge, split, compress, or edit PDFs. Join our early
+                    access list for cloud history and batch Pro tools.
                   </p>
                 </div>
 

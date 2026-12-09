@@ -18,7 +18,7 @@ import ToolCard from '../components/ToolCard';
 import ToolIcon from '../components/ToolIcon';
 import AdSlot from '../components/AdSlot';
 import {
-  ALL_TOOLS,
+  PHASE_1_TOOLS,
   PHASE_2_ROADMAP_TOOLS,
   TOOL_CATEGORIES,
 } from '../services/toolsCatalog';
@@ -27,7 +27,7 @@ const HOMEPAGE_FAQS = [
   {
     question: 'Is Easy PDF Tools Online completely free to use?',
     answer:
-      'Yes! All 15 PDF utilities—including Merge, Split, Compress, Word to PDF, PDF to Word, Protect, Unlock, Organize, Page Numbers, PDF to Text, JPG conversions, Rotate, Delete Pages, and Watermark—are free to use with no branding watermarks and no mandatory registration.',
+      'Yes! All 8 core PDF tools—including Merge, Split, Compress, JPG to PDF, PDF to JPG, Rotate, Delete Pages, and Watermark—are completely free with no watermarks added and no mandatory registration.',
   },
   {
     question: 'How secure are my PDF documents?',
@@ -58,7 +58,7 @@ export default function HomePage() {
 
   const filteredTools = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return ALL_TOOLS.filter((tool) => {
+    return PHASE_1_TOOLS.filter((tool) => {
       const matchesCat = activeCategory === 'all' || tool.category === activeCategory;
       const matchesQuery =
         !q ||
@@ -69,7 +69,7 @@ export default function HomePage() {
     });
   }, [searchQuery, activeCategory]);
 
-  const popularTools = useMemo(() => ALL_TOOLS.filter((t) => t.popular), []);
+  const popularTools = useMemo(() => PHASE_1_TOOLS.filter((t) => t.popular), []);
 
   const homeStructuredData = {
     '@context': 'https://schema.org',
@@ -381,22 +381,20 @@ export default function HomePage() {
             ))}
           </div>
 
-          {/* Transparent Upcoming Tools Section (only shown if roadmap items exist) */}
-          {PHASE_2_ROADMAP_TOOLS.length > 0 && (
-            <div className="mt-14">
-              <h3 className="text-base font-bold text-slate-800">
-                Upcoming Tools (In Development)
-              </h3>
-              <p className="mt-1 text-xs text-slate-500">
-                We only activate tools once they are 100% tested and verified:
-              </p>
-              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {PHASE_2_ROADMAP_TOOLS.slice(0, 4).map((tool) => (
-                  <ToolCard key={tool.id} tool={tool} />
-                ))}
-              </div>
+          {/* Transparent Upcoming Tools Section */}
+          <div className="mt-14">
+            <h3 className="text-base font-bold text-slate-800">
+              Upcoming Phase 2 Tools (In Development)
+            </h3>
+            <p className="mt-1 text-xs text-slate-500">
+              We only activate tools once they are 100% tested and verified. These server-assisted tools are scheduled next:
+            </p>
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {PHASE_2_ROADMAP_TOOLS.slice(0, 4).map((tool) => (
+                <ToolCard key={tool.id} tool={tool} />
+              ))}
             </div>
-          )}
+          </div>
         </div>
       </section>
 

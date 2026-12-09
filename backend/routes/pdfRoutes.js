@@ -12,24 +12,15 @@ const {
   handleRotate,
   handleDeletePages,
   handleWatermark,
-  handleWordToPdf,
-  handlePdfToWord,
-  handleProtectPdf,
-  handleUnlockPdf,
-  handleOrganizePdf,
-  handlePageNumbers,
-  handlePdfToText,
 } = require('../controllers/pdfController');
 
 const router = express.Router();
 
 const pdfUpload = createMulterUploader('pdf');
 const imageUpload = createMulterUploader('image');
-const wordUpload = createMulterUploader('word');
 
 router.use(pdfProcessingLimiter);
 
-// Phase 1 Endpoints
 router.post(
   '/merge',
   pdfUpload.array('files', 20),
@@ -77,56 +68,6 @@ router.post(
   pdfUpload.single('file'),
   verifyUploadedFileSignatures('pdf'),
   handleWatermark
-);
-
-// Phase 2 Endpoints
-router.post(
-  '/word-to-pdf',
-  wordUpload.single('file'),
-  verifyUploadedFileSignatures('word'),
-  handleWordToPdf
-);
-
-router.post(
-  '/pdf-to-word',
-  pdfUpload.single('file'),
-  verifyUploadedFileSignatures('pdf'),
-  handlePdfToWord
-);
-
-router.post(
-  '/protect',
-  pdfUpload.single('file'),
-  verifyUploadedFileSignatures('pdf'),
-  handleProtectPdf
-);
-
-router.post(
-  '/unlock',
-  pdfUpload.single('file'),
-  verifyUploadedFileSignatures('pdf'),
-  handleUnlockPdf
-);
-
-router.post(
-  '/organize',
-  pdfUpload.single('file'),
-  verifyUploadedFileSignatures('pdf'),
-  handleOrganizePdf
-);
-
-router.post(
-  '/page-numbers',
-  pdfUpload.single('file'),
-  verifyUploadedFileSignatures('pdf'),
-  handlePageNumbers
-);
-
-router.post(
-  '/pdf-to-text',
-  pdfUpload.single('file'),
-  verifyUploadedFileSignatures('pdf'),
-  handlePdfToText
 );
 
 module.exports = router;
