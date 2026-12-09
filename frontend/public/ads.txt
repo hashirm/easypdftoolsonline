@@ -1,0 +1,4 @@
+# Authorized Digital Sellers (IAB ads.txt) for easypdftoolsonline.com
+# Once your Google AdSense account is created, uncomment the line below and replace
+# pub-0000000000000000 with your real 16-digit AdSense Publisher ID:
+# google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0

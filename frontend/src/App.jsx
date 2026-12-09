@@ -5,6 +5,7 @@ import HomePage from './pages/HomePage';
 
 // Lazy-load tool workspaces and secondary pages for fast initial page load
 const AllToolsPage = lazy(() => import('./pages/AllToolsPage'));
+const GuidesPage = lazy(() => import('./pages/GuidesPage'));
 const PricingPage = lazy(() => import('./pages/PricingPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 const AboutPage = lazy(() =>
@@ -20,6 +21,7 @@ const TermsPage = lazy(() =>
   import('./pages/StaticPages').then((m) => ({ default: m.TermsPage }))
 );
 
+// Phase 1 PDF Tools
 const MergePdfTool = lazy(() => import('./tools/MergePdfTool'));
 const SplitPdfTool = lazy(() => import('./tools/SplitPdfTool'));
 const CompressPdfTool = lazy(() => import('./tools/CompressPdfTool'));
@@ -28,6 +30,15 @@ const PdfToJpgTool = lazy(() => import('./tools/PdfToJpgTool'));
 const RotatePdfTool = lazy(() => import('./tools/RotatePdfTool'));
 const DeletePdfPagesTool = lazy(() => import('./tools/DeletePdfPagesTool'));
 const WatermarkPdfTool = lazy(() => import('./tools/WatermarkPdfTool'));
+
+// Phase 2 PDF Tools
+const WordToPdfTool = lazy(() => import('./tools/WordToPdfTool'));
+const PdfToWordTool = lazy(() => import('./tools/PdfToWordTool'));
+const ProtectPdfTool = lazy(() => import('./tools/ProtectPdfTool'));
+const UnlockPdfTool = lazy(() => import('./tools/UnlockPdfTool'));
+const OrganizePdfTool = lazy(() => import('./tools/OrganizePdfTool'));
+const PdfPageNumbersTool = lazy(() => import('./tools/PdfPageNumbersTool'));
+const PdfToTextTool = lazy(() => import('./tools/PdfToTextTool'));
 
 function RouteLoader() {
   return (
@@ -44,6 +55,7 @@ export default function App() {
         <Route element={<MainLayout />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/tools" element={<AllToolsPage />} />
+          <Route path="/guides" element={<GuidesPage />} />
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/contact" element={<ContactPage />} />
@@ -59,6 +71,15 @@ export default function App() {
           <Route path="/rotate-pdf" element={<RotatePdfTool />} />
           <Route path="/delete-pdf-pages" element={<DeletePdfPagesTool />} />
           <Route path="/watermark-pdf" element={<WatermarkPdfTool />} />
+
+          {/* Phase 2 Dedicated PDF Tool Routes */}
+          <Route path="/word-to-pdf" element={<WordToPdfTool />} />
+          <Route path="/pdf-to-word" element={<PdfToWordTool />} />
+          <Route path="/protect-pdf" element={<ProtectPdfTool />} />
+          <Route path="/unlock-pdf" element={<UnlockPdfTool />} />
+          <Route path="/organize-pdf" element={<OrganizePdfTool />} />
+          <Route path="/pdf-page-numbers" element={<PdfPageNumbersTool />} />
+          <Route path="/pdf-to-text" element={<PdfToTextTool />} />
 
           <Route path="*" element={<NotFoundPage />} />
         </Route>

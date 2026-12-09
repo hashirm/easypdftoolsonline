@@ -1,9 +1,9 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Shield, Zap, Lock } from 'lucide-react';
-import { PHASE_1_TOOLS } from '../services/toolsCatalog';
+import { ALL_TOOLS } from '../services/toolsCatalog';
 
-export default function Footer() {
+export default function Footer({ onOpenCookiePreferences }) {
   const currentYear = new Date().getFullYear();
 
   return (
@@ -36,38 +36,42 @@ export default function Footer() {
             </div>
           </div>
 
-          {/* Popular Tools */}
+          {/* Popular & Convert Tools */}
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-              PDF Tools
+              Convert & Compress
             </h3>
-            <ul className="mt-4 space-y-2.5 text-sm">
-              {PHASE_1_TOOLS.slice(0, 5).map((tool) => (
-                <li key={tool.id}>
-                  <Link to={tool.slug} className="transition-colors hover:text-indigo-600">
-                    {tool.name}
-                  </Link>
-                </li>
-              ))}
+            <ul className="mt-4 space-y-2 text-sm">
+              {ALL_TOOLS.filter((t) => t.category === 'convert' || t.category === 'optimize').map(
+                (tool) => (
+                  <li key={tool.id}>
+                    <Link to={tool.slug} className="transition-colors hover:text-indigo-600">
+                      {tool.name}
+                    </Link>
+                  </li>
+                )
+              )}
             </ul>
           </div>
 
-          {/* More Tools */}
+          {/* Organize, Edit & Security Tools */}
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-              Page & Edit Tools
+              Organize & Security
             </h3>
-            <ul className="mt-4 space-y-2.5 text-sm">
-              {PHASE_1_TOOLS.slice(5).map((tool) => (
-                <li key={tool.id}>
-                  <Link to={tool.slug} className="transition-colors hover:text-indigo-600">
-                    {tool.name}
-                  </Link>
-                </li>
-              ))}
+            <ul className="mt-4 space-y-2 text-sm">
+              {ALL_TOOLS.filter((t) => t.category === 'organize' || t.category === 'edit')
+                .slice(0, 7)
+                .map((tool) => (
+                  <li key={tool.id}>
+                    <Link to={tool.slug} className="transition-colors hover:text-indigo-600">
+                      {tool.name}
+                    </Link>
+                  </li>
+                ))}
               <li>
                 <Link to="/tools" className="font-medium text-indigo-600 hover:text-indigo-700">
-                  Browse All PDF Tools →
+                  Browse All {ALL_TOOLS.length} PDF Tools →
                 </Link>
               </li>
             </ul>
@@ -76,9 +80,14 @@ export default function Footer() {
           {/* Company & Legal */}
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-              Company & Legal
+              Resources & Legal
             </h3>
             <ul className="mt-4 space-y-2.5 text-sm">
+              <li>
+                <Link to="/guides" className="transition-colors hover:text-indigo-600">
+                  PDF Guides & Tutorials
+                </Link>
+              </li>
               <li>
                 <Link to="/about" className="transition-colors hover:text-indigo-600">
                   About Us
@@ -104,6 +113,17 @@ export default function Footer() {
                   Terms of Service
                 </Link>
               </li>
+              {onOpenCookiePreferences && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={onOpenCookiePreferences}
+                    className="text-left transition-colors hover:text-indigo-600"
+                  >
+                    Cookie Preferences
+                  </button>
+                </li>
+              )}
             </ul>
           </div>
         </div>

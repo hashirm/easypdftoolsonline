@@ -331,6 +331,20 @@ describe('Easy PDF Tools Online — Backend API, Security & All PDF Operations',
     const json = await res.json();
     assert.equal(json.recorded, false);
 
+    // Accepts Phase 2 tool telemetry
+    const phase2Tel = await fetch(`${baseUrl}/api/telemetry/record`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: 'anon_test',
+        toolName: 'word-to-pdf',
+        originalFileName: 'brief.docx',
+        fileSize: 4096,
+        processingMode: 'server',
+      }),
+    });
+    assert.equal(phase2Tel.status, 202);
+
     // Rejects unknown toolName
     const badRes = await fetch(`${baseUrl}/api/telemetry/record`, {
       method: 'POST',
@@ -338,5 +352,206 @@ describe('Easy PDF Tools Online — Backend API, Security & All PDF Operations',
       body: JSON.stringify({ toolName: 'unknown-fake-tool' }),
     });
     assert.equal(badRes.status, 400);
+  });
+
+  it('converts PDF to editable Word (.docx) and Word (.docx) back to PDF while rejecting spoofed Word uploads', async () => {
+    const srcPdf = await createRealPdf([595, 595]);
+
+    // 1. POST /api/pdf/pdf-to-word
+    const toWordForm = new FormData();
+    toWordForm.append('file', new Blob([srcPdf], { type: 'application/pdf' }), 'contract.pdf');
+    const wordRes = await fetch(`${baseUrl}/api/pdf/pdf-to-word`, {
+      method: 'POST',
+      body: toWordForm,
+    });
+    assert.equal(wordRes.status, 200);
+    assert.match(wordRes.headers.get('content-type'), /wordprocessingml\.document/);
+
+    const docxBuffer = Buffer.from(await wordRes.arrayBuffer());
+    const parsedDocx = await JSZip.loadAsync(docxBuffer);
+    const docXml = await parsedDocx.file('word/document.xml').async('string');
+    assert.match(docXml, /Easy PDF Tools Test - Page 1/);
+    assert.match(docXml, /Easy PDF Tools Test - Page 2/);
+
+    // 2. POST /api/pdf/word-to-pdf with genuine .docx
+    const toPdfForm = new FormData();
+    toPdfForm.append(
+      'file',
+      new Blob([docxBuffer], {
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      }),
+      'contract.docx'
+    );
+    const pdfRes = await fetch(`${baseUrl}/api/pdf/word-to-pdf`, {
+      method: 'POST',
+      body: toPdfForm,
+    });
+    assert.equal(pdfRes.status, 200);
+    assert.equal(pdfRes.headers.get('content-type'), 'application/pdf');
+    assert.ok(pdfRes.headers.get('x-conversion-engine'));
+    const roundTripDoc = await PDFDocument.load(await pdfRes.arrayBuffer());
+    assert.ok(roundTripDoc.getPageCount() >= 1);
+
+    // 3. Rejects plain ZIP archive without word/document.xml disguised as .docx
+    const fakeZip = new JSZip();
+    fakeZip.file('readme.txt', 'not a word doc');
+    const fakeZipBuf = await fakeZip.generateAsync({ type: 'nodebuffer' });
+    const badWordForm = new FormData();
+    badWordForm.append('file', new Blob([fakeZipBuf]), 'fake.docx');
+    const badWordRes = await fetch(`${baseUrl}/api/pdf/word-to-pdf`, {
+      method: 'POST',
+      body: badWordForm,
+    });
+    assert.equal(badWordRes.status, 400);
+    assert.equal(await countActiveTempFiles(), 0);
+  });
+
+  it('encrypts PDF with AES-128 (/protect) and enforces password & authorization (/unlock)', async () => {
+    const plainPdf = await createRealPdf([500]);
+
+    // 1. Protect PDF
+    const protectForm = new FormData();
+    protectForm.append('file', new Blob([plainPdf], { type: 'application/pdf' }), 'secret.pdf');
+    protectForm.append('userPassword', 'alpha9876');
+    protectForm.append('ownerPassword', 'omega5432');
+    protectForm.append('allowPrinting', 'true');
+    protectForm.append('allowCopying', 'false');
+
+    const protRes = await fetch(`${baseUrl}/api/pdf/protect`, {
+      method: 'POST',
+      body: protectForm,
+    });
+    assert.equal(protRes.status, 200);
+    const encryptedBytes = Buffer.from(await protRes.arrayBuffer());
+
+    // Standard pdf-lib load without password/ignoreEncryption must fail because it is genuinely encrypted
+    await assert.rejects(() => PDFDocument.load(encryptedBytes), /encrypted/i);
+
+    // 2. Unlock without authorization confirmation -> 400
+    const noAuthForm = new FormData();
+    noAuthForm.append('file', new Blob([encryptedBytes], { type: 'application/pdf' }), 'secret.pdf');
+    noAuthForm.append('password', 'alpha9876');
+    noAuthForm.append('authorizedConfirmed', 'false');
+    const noAuthRes = await fetch(`${baseUrl}/api/pdf/unlock`, {
+      method: 'POST',
+      body: noAuthForm,
+    });
+    assert.equal(noAuthRes.status, 400);
+
+    // 3. Unlock with wrong password -> 403
+    const wrongPwForm = new FormData();
+    wrongPwForm.append('file', new Blob([encryptedBytes], { type: 'application/pdf' }), 'secret.pdf');
+    wrongPwForm.append('password', 'wrongPassword');
+    wrongPwForm.append('authorizedConfirmed', 'true');
+    const wrongRes = await fetch(`${baseUrl}/api/pdf/unlock`, {
+      method: 'POST',
+      body: wrongPwForm,
+    });
+    assert.equal(wrongRes.status, 403);
+
+    // 4. Unlock with valid authorized password -> 200
+    const validUnlockForm = new FormData();
+    validUnlockForm.append(
+      'file',
+      new Blob([encryptedBytes], { type: 'application/pdf' }),
+      'secret.pdf'
+    );
+    validUnlockForm.append('password', 'alpha9876');
+    validUnlockForm.append('authorizedConfirmed', 'true');
+    const unlockRes = await fetch(`${baseUrl}/api/pdf/unlock`, {
+      method: 'POST',
+      body: validUnlockForm,
+    });
+    assert.equal(unlockRes.status, 200);
+    const unlockedDoc = await PDFDocument.load(await unlockRes.arrayBuffer());
+    assert.equal(unlockedDoc.getPageCount(), 1);
+    assert.equal(await countActiveTempFiles(), 0);
+  });
+
+  it('executes Organize PDF, PDF Page Numbers, and PDF to Text endpoints cleanly', async () => {
+    const srcPdf = await createRealPdf([410, 460, 510]);
+
+    // 1. Organize PDF: page 3 rotated 90°, blank 600x700 page, page 1
+    const orgForm = new FormData();
+    orgForm.append('file', new Blob([srcPdf], { type: 'application/pdf' }), 'slides.pdf');
+    orgForm.append(
+      'pagePlan',
+      JSON.stringify([
+        { type: 'page', pageNumber: 3, rotationDelta: 90 },
+        { type: 'blank', width: 600, height: 700 },
+        { type: 'page', pageNumber: 1, rotationDelta: 0 },
+      ])
+    );
+    const orgRes = await fetch(`${baseUrl}/api/pdf/organize`, {
+      method: 'POST',
+      body: orgForm,
+    });
+    assert.equal(orgRes.status, 200);
+    const orgDoc = await PDFDocument.load(await orgRes.arrayBuffer());
+    assert.equal(orgDoc.getPageCount(), 3);
+    assert.deepEqual(
+      orgDoc.getPages().map((p) => p.getSize().width),
+      [510, 600, 410]
+    );
+    assert.equal(orgDoc.getPage(0).getRotation().angle, 90);
+
+    // 2. Add Page Numbers skipping cover page
+    const numForm = new FormData();
+    numForm.append('file', new Blob([srcPdf], { type: 'application/pdf' }), 'manual.pdf');
+    numForm.append('position', 'bottom-center');
+    numForm.append('format', 'page-n-of-total');
+    numForm.append('pageScope', 'skip-first');
+    numForm.append('startNumber', '1');
+    const numRes = await fetch(`${baseUrl}/api/pdf/page-numbers`, {
+      method: 'POST',
+      body: numForm,
+    });
+    assert.equal(numRes.status, 200);
+    const numberedBytes = Buffer.from(await numRes.arrayBuffer());
+
+    // 3. Extract text via /api/pdf/pdf-to-text and verify page numbers + text
+    const txtForm = new FormData();
+    txtForm.append('file', new Blob([numberedBytes], { type: 'application/pdf' }), 'manual.pdf');
+    txtForm.append('pages', '2-3');
+    txtForm.append('includePageHeaders', 'true');
+    const txtRes = await fetch(`${baseUrl}/api/pdf/pdf-to-text`, {
+      method: 'POST',
+      body: txtForm,
+    });
+    assert.equal(txtRes.status, 200);
+    assert.match(txtRes.headers.get('content-type'), /text\/plain/);
+    const extractedTxt = await txtRes.text();
+    assert.match(extractedTxt, /--- Page 2 of 3 ---/);
+    assert.match(extractedTxt, /Page 1 of 2/);
+    assert.match(extractedTxt, /Page 2 of 2/);
+    assert.equal(await countActiveTempFiles(), 0);
+  });
+
+  it('validates and acknowledges Contact Us inquiries via POST /api/contact', async () => {
+    const badRes = await fetch(`${baseUrl}/api/contact`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'A',
+        email: 'not-an-email',
+        subject: 'Hi',
+        message: 'short',
+      }),
+    });
+    assert.equal(badRes.status, 400);
+
+    const okRes = await fetch(`${baseUrl}/api/contact`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Alex Morgan',
+        email: 'alex@example.com',
+        subject: 'Advertising & Support Question',
+        message: 'Hello team, testing the Contact Us endpoint before launching on production.',
+      }),
+    });
+    assert.equal(okRes.status, 202);
+    const body = await okRes.json();
+    assert.equal(body.success, true);
   });
 });

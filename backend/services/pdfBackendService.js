@@ -1,10 +1,19 @@
 const fs = require('fs/promises');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
+const { v4: uuidv4 } = require('uuid');
 const { PDFDocument, StandardFonts, rgb, degrees } = require('pdf-lib');
 const JSZip = require('jszip');
 const sharp = require('sharp');
+const { encryptPdfBuffer, decryptPdfBuffer } = require('../utils/pdfCrypto');
+const {
+  sanitizeForWinAnsi,
+  extractStructuredPagesFromPdfBuffer,
+  buildDocxBufferFromPages,
+  convertDocxBufferToPdfBuffer,
+} = require('../utils/docxEngine');
 
 const execFileAsync = promisify(execFile);
 
@@ -404,6 +413,377 @@ async function watermarkPdfBackend(
   };
 }
 
+/**
+ * 8. Word (.doc / .docx) to PDF on backend
+ * Primary: LibreOffice Writer headless (`soffice` / `libreoffice`) with isolated per-job profile.
+ * Fallback: Built-in OOXML (.docx) renderer when LibreOffice is absent on a local dev machine.
+ */
+async function wordToPdfBackend(uploadedFile, { tempDir }) {
+  const ext = path.extname(uploadedFile.originalname || uploadedFile.path).toLowerCase();
+  const hasSoffice = await checkBinaryInstalled('soffice');
+  const hasLibreOffice = !hasSoffice && (await checkBinaryInstalled('libreoffice'));
+  const loBin = hasSoffice ? 'soffice' : hasLibreOffice ? 'libreoffice' : null;
+
+  if (loBin) {
+    const jobDir = path.join(tempDir, `lo-${uuidv4()}`);
+    const profileDir = path.join(jobDir, 'profile');
+    const outDir = path.join(jobDir, 'out');
+    await fs.mkdir(profileDir, { recursive: true });
+    await fs.mkdir(outDir, { recursive: true });
+
+    try {
+      const profileUrl = pathToFileURL(profileDir).href;
+      await execFileAsync(
+        loBin,
+        [
+          '--headless',
+          '--nologo',
+          '--nofirststartwizard',
+          '--norestore',
+          `-env:UserInstallation=${profileUrl}`,
+          '--convert-to',
+          'pdf:writer_pdf_Export',
+          '--outdir',
+          outDir,
+          uploadedFile.path,
+        ],
+        { timeout: 60000 }
+      );
+
+      const outFiles = await fs.readdir(outDir);
+      const pdfName = outFiles.find((f) => f.toLowerCase().endsWith('.pdf'));
+      if (!pdfName) {
+        const e = new Error('LibreOffice could not convert this Word document to PDF.');
+        e.statusCode = 422;
+        throw e;
+      }
+      const pdfBuffer = await fs.readFile(path.join(outDir, pdfName));
+      return {
+        buffer: pdfBuffer,
+        contentType: 'application/pdf',
+        extension: 'pdf',
+        meta: {
+          conversionEngine: 'libreoffice',
+        },
+      };
+    } finally {
+      await fs.rm(jobDir, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
+  // Fallback when LibreOffice is not installed on local machine
+  if (ext === '.docx') {
+    const docxBuffer = await fs.readFile(uploadedFile.path);
+    const pdfBuffer = await convertDocxBufferToPdfBuffer(docxBuffer);
+    return {
+      buffer: pdfBuffer,
+      contentType: 'application/pdf',
+      extension: 'pdf',
+      meta: {
+        conversionEngine: 'docx-ooxml',
+      },
+    };
+  }
+
+  const err = new Error(
+    'LibreOffice Writer is required on the server to convert legacy binary .doc files. Upload a .docx file or deploy with the provided Docker image.'
+  );
+  err.statusCode = 503;
+  throw err;
+}
+
+/**
+ * 9. PDF to Word (.docx) on backend
+ */
+async function pdfToWordBackend(uploadedFile, { pageBreakBetweenPages = true } = {}) {
+  // Validate structure & non-encrypted state
+  await loadPdfFromDisk(uploadedFile.path, uploadedFile.originalname);
+  const rawBuffer = await fs.readFile(uploadedFile.path);
+  const pages = await extractStructuredPagesFromPdfBuffer(rawBuffer);
+
+  const totalChars = pages.reduce((sum, p) => sum + (p.plainText || '').trim().length, 0);
+  if (totalChars === 0) {
+    const e = new Error(
+      `"${uploadedFile.originalname}" contains no selectable text (it appears to be a scanned image PDF).`
+    );
+    e.statusCode = 422;
+    throw e;
+  }
+
+  const baseTitle = path.basename(uploadedFile.originalname || 'document', '.pdf');
+  const docxBuffer = await buildDocxBufferFromPages(pages, {
+    title: baseTitle,
+    pageBreakBetweenPages: String(pageBreakBetweenPages) !== 'false',
+  });
+
+  return {
+    buffer: docxBuffer,
+    contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    extension: 'docx',
+    meta: {
+      conversionEngine: 'ooxml-reconstructor',
+    },
+  };
+}
+
+/**
+ * 10. Protect PDF (128-bit AES ISO 32000-1 Standard Encryption) on backend
+ */
+async function protectPdfBackend(
+  uploadedFile,
+  {
+    userPassword = '',
+    ownerPassword = '',
+    allowPrinting = 'true',
+    allowCopying = 'false',
+    allowModifying = 'false',
+    allowAnnotating = 'false',
+  } = {}
+) {
+  const cleanUserPw = String(userPassword || '');
+  if (cleanUserPw.length < 4) {
+    const e = new Error('Password must be at least 4 characters long.');
+    e.statusCode = 400;
+    throw e;
+  }
+
+  const inputBuffer = await fs.readFile(uploadedFile.path);
+  const encryptedBuffer = await encryptPdfBuffer(inputBuffer, {
+    userPassword: cleanUserPw,
+    ownerPassword: String(ownerPassword || cleanUserPw),
+    permissions: {
+      allowPrinting: String(allowPrinting) !== 'false',
+      allowCopying: String(allowCopying) === 'true',
+      allowModifying: String(allowModifying) === 'true',
+      allowAnnotating: String(allowAnnotating) === 'true',
+    },
+  });
+
+  return {
+    buffer: encryptedBuffer,
+    contentType: 'application/pdf',
+    extension: 'pdf',
+  };
+}
+
+/**
+ * 11. Unlock PDF on backend (Strictly requires valid authorized password + confirmation)
+ */
+async function unlockPdfBackend(
+  uploadedFile,
+  { password = '', authorizedConfirmed = 'false' } = {}
+) {
+  if (String(authorizedConfirmed) !== 'true') {
+    const e = new Error(
+      'Authorization confirmation is required before unlocking a password-protected PDF.'
+    );
+    e.statusCode = 400;
+    throw e;
+  }
+  if (!password || String(password).length === 0) {
+    const e = new Error('Password is required to unlock an encrypted PDF.');
+    e.statusCode = 400;
+    throw e;
+  }
+
+  const inputBuffer = await fs.readFile(uploadedFile.path);
+  const unlockedBuffer = await decryptPdfBuffer(inputBuffer, String(password));
+
+  return {
+    buffer: unlockedBuffer,
+    contentType: 'application/pdf',
+    extension: 'pdf',
+  };
+}
+
+/**
+ * 12. Organize PDF (Reorder, rotate, duplicate, insert blank pages, delete) on backend
+ */
+async function organizePdfBackend(uploadedFile, { pagePlan, pageOrder } = {}) {
+  const src = await loadPdfFromDisk(uploadedFile.path, uploadedFile.originalname);
+  const totalPages = src.getPageCount();
+  const firstPageSize = src.getPage(0).getSize();
+
+  let plan = [];
+  if (pagePlan) {
+    try {
+      plan = typeof pagePlan === 'string' ? JSON.parse(pagePlan) : pagePlan;
+    } catch {
+      const e = new Error('Invalid JSON in pagePlan parameter.');
+      e.statusCode = 400;
+      throw e;
+    }
+  } else if (pageOrder) {
+    const parsed = parsePageRangesBackend(pageOrder, totalPages);
+    plan = parsed.flatPages.map((p) => ({ type: 'page', pageNumber: p, rotationDelta: 0 }));
+  } else {
+    const e = new Error('Either pagePlan or pageOrder is required.');
+    e.statusCode = 400;
+    throw e;
+  }
+
+  if (!Array.isArray(plan) || plan.length === 0) {
+    const e = new Error('Organized PDF must retain at least 1 page.');
+    e.statusCode = 400;
+    throw e;
+  }
+
+  const outDoc = await PDFDocument.create();
+  for (const item of plan) {
+    if (item && item.type === 'blank') {
+      const w = Number(item.width) > 50 ? Number(item.width) : firstPageSize.width;
+      const h = Number(item.height) > 50 ? Number(item.height) : firstPageSize.height;
+      outDoc.addPage([w, h]);
+    } else {
+      const pNum = Number(item?.pageNumber);
+      if (!Number.isInteger(pNum) || pNum < 1 || pNum > totalPages) {
+        const e = new Error(`Page number ${item?.pageNumber} is outside bounds (1-${totalPages}).`);
+        e.statusCode = 400;
+        throw e;
+      }
+      const [copied] = await outDoc.copyPages(src, [pNum - 1]);
+      const delta = Number(item?.rotationDelta) || 0;
+      if (delta % 360 !== 0) {
+        const cur = copied.getRotation().angle || 0;
+        copied.setRotation(degrees((((cur + delta) % 360) + 360) % 360));
+      }
+      outDoc.addPage(copied);
+    }
+  }
+
+  const bytes = await outDoc.save({ useObjectStreams: true });
+  return {
+    buffer: Buffer.from(bytes),
+    contentType: 'application/pdf',
+    extension: 'pdf',
+  };
+}
+
+function formatBackendPageLabel(format, num, total) {
+  switch (format) {
+    case 'page-n':
+      return `Page ${num}`;
+    case 'page-n-of-total':
+      return `Page ${num} of ${total}`;
+    case 'n-slash-total':
+      return `${num} / ${total}`;
+    case 'dash-n-dash':
+      return `- ${num} -`;
+    default:
+      return `${num}`;
+  }
+}
+
+/**
+ * 13. Add PDF Page Numbers on backend
+ */
+async function addPageNumbersBackend(
+  uploadedFile,
+  {
+    position = 'bottom-center',
+    format = 'page-n-of-total',
+    startNumber = 1,
+    pageScope = 'all',
+    customRange = '',
+    fontSize = 11,
+  } = {}
+) {
+  const doc = await loadPdfFromDisk(uploadedFile.path, uploadedFile.originalname);
+  const pages = doc.getPages();
+  const totalPages = pages.length;
+
+  let targetPages = [];
+  if (pageScope === 'skip-first') {
+    if (totalPages < 2) {
+      const e = new Error('Cannot skip first page on a 1-page PDF.');
+      e.statusCode = 400;
+      throw e;
+    }
+    for (let p = 2; p <= totalPages; p += 1) targetPages.push(p);
+  } else if (pageScope === 'custom') {
+    targetPages = parsePageRangesBackend(customRange, totalPages).uniqueSortedPages;
+  } else {
+    for (let p = 1; p <= totalPages; p += 1) targetPages.push(p);
+  }
+
+  const targetSet = new Set(targetPages);
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const size = Math.min(36, Math.max(7, Number(fontSize) || 11));
+  const safeStart = Math.max(1, Math.floor(Number(startNumber) || 1));
+  const displayTotal = safeStart + targetPages.length - 1;
+  const marginPt = 34;
+
+  let counter = 0;
+  pages.forEach((page, idx) => {
+    if (targetSet.has(idx + 1)) {
+      const currentNum = safeStart + counter;
+      counter += 1;
+      const label = sanitizeForWinAnsi(formatBackendPageLabel(format, currentNum, displayTotal));
+      const tw = font.widthOfTextAtSize(label, size);
+      const th = font.heightAtSize(size);
+      const { width, height } = page.getSize();
+      const isTop = String(position).startsWith('top-');
+      const y = isTop ? Math.max(size, height - marginPt - th * 0.75) : marginPt;
+      let x = (width - tw) / 2;
+      if (String(position).endsWith('-left')) x = marginPt;
+      else if (String(position).endsWith('-right')) x = Math.max(marginPt, width - marginPt - tw);
+
+      page.drawText(label, {
+        x,
+        y,
+        size,
+        font,
+        color: rgb(0.2, 0.25, 0.33),
+      });
+    }
+  });
+
+  const bytes = await doc.save({ useObjectStreams: true });
+  return {
+    buffer: Buffer.from(bytes),
+    contentType: 'application/pdf',
+    extension: 'pdf',
+  };
+}
+
+/**
+ * 14. PDF to Text (.txt) on backend
+ */
+async function pdfToTextBackend(
+  uploadedFile,
+  { includePageHeaders = 'true', pages = 'all' } = {}
+) {
+  await loadPdfFromDisk(uploadedFile.path, uploadedFile.originalname);
+  const rawBuffer = await fs.readFile(uploadedFile.path);
+  const extractedPages = await extractStructuredPagesFromPdfBuffer(rawBuffer);
+  const totalPages = extractedPages.length;
+
+  const targetNumbers =
+    pages === 'all'
+      ? extractedPages.map((p) => p.pageNumber)
+      : parsePageRangesBackend(pages, totalPages).uniqueSortedPages;
+
+  const withHeaders = String(includePageHeaders) !== 'false';
+  const chunks = [];
+
+  for (const pNum of targetNumbers) {
+    const pageObj = extractedPages[pNum - 1];
+    const body = (pageObj?.plainText || '').trim();
+    if (withHeaders) {
+      chunks.push(`--- Page ${pNum} of ${totalPages} ---\n${body || '[No selectable text on this page]'}`);
+    } else if (body) {
+      chunks.push(body);
+    }
+  }
+
+  const finalString = chunks.join('\n\n');
+  return {
+    buffer: Buffer.from(finalString, 'utf8'),
+    contentType: 'text/plain; charset=utf-8',
+    extension: 'txt',
+  };
+}
+
 module.exports = {
   checkBinaryInstalled,
   mergePdfsBackend,
@@ -413,4 +793,11 @@ module.exports = {
   rotatePdfBackend,
   deletePagesBackend,
   watermarkPdfBackend,
+  wordToPdfBackend,
+  pdfToWordBackend,
+  protectPdfBackend,
+  unlockPdfBackend,
+  organizePdfBackend,
+  addPageNumbersBackend,
+  pdfToTextBackend,
 };

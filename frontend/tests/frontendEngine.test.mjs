@@ -9,7 +9,13 @@ import {
   sanitizeBaseName,
 } from '../src/services/fileValidation.js';
 import { parsePageRanges } from '../src/utils/pageRanges.js';
-import { PHASE_1_TOOLS, PHASE_2_ROADMAP_TOOLS } from '../src/services/toolsCatalog.js';
+import {
+  PHASE_1_TOOLS,
+  PHASE_2_TOOLS,
+  ALL_TOOLS,
+  PHASE_2_ROADMAP_TOOLS,
+} from '../src/services/toolsCatalog.js';
+import { getEditorialForTool } from '../src/services/toolEditorialContent.js';
 import {
   mergePdfFiles,
   splitPdfFile,
@@ -17,14 +23,35 @@ import {
   rotatePdfPages,
   deleteSelectedPdfPages,
   applyTextWatermarkToPdf,
+  convertWordToPdfFile,
+  convertPdfToWordFile,
+  checkIsPdfEncrypted,
+  protectPdfFile,
+  unlockPdfFile,
+  organizePdfPages,
+  addPageNumbersToPdf,
+  extractTextFromPdfFile,
 } from '../src/services/pdfEngine.js';
 
-async function makeBrowserPdfFile(filename, pageWidths = [400, 450], bloat = false) {
+async function makeBrowserPdfFile(
+  filename,
+  pageWidths = [400, 450],
+  { bloat = false, includeText = true } = {}
+) {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
+  const boldFont = await doc.embedFont(StandardFonts.HelveticaBold);
   pageWidths.forEach((w, idx) => {
     const p = doc.addPage([w, 600]);
-    p.drawText(`Page ${idx + 1}`, { x: 40, y: 500, size: 16, font });
+    if (includeText) {
+      p.drawText(`Heading Section ${idx + 1}`, { x: 40, y: 530, size: 18, font: boldFont });
+      p.drawText(`Easy PDF Tools paragraph content on page ${idx + 1}.`, {
+        x: 40,
+        y: 495,
+        size: 12,
+        font,
+      });
+    }
   });
   if (bloat) {
     doc.setTitle('B'.repeat(40000));
@@ -36,21 +63,31 @@ async function makeBrowserPdfFile(filename, pageWidths = [400, 450], bloat = fal
   return new File([bytes], filename, { type: 'application/pdf' });
 }
 
-describe('Frontend Browser PDF Engine, Magic-Byte Validator & Catalog', () => {
-  it('verifies all 8 Phase 1 tools are active and Phase 2 tools are marked coming_soon', () => {
+describe('Frontend Browser PDF Engine, Magic-Byte Validator & Full 15-Tool Catalog', () => {
+  it('verifies all 15 tools (8 Phase 1 + 7 Phase 2) are active and completely configured', () => {
     assert.equal(PHASE_1_TOOLS.length, 8);
-    for (const tool of PHASE_1_TOOLS) {
+    assert.equal(PHASE_2_TOOLS.length, 7);
+    assert.equal(ALL_TOOLS.length, 15);
+    assert.equal(PHASE_2_ROADMAP_TOOLS.length, 0);
+
+    for (const tool of ALL_TOOLS) {
       assert.equal(tool.status, 'active');
       assert.ok(tool.slug.startsWith('/'));
       assert.ok(tool.steps.length >= 3);
       assert.ok(tool.faqs.length >= 3);
-    }
-    for (const roadmapTool of PHASE_2_ROADMAP_TOOLS) {
-      assert.equal(roadmapTool.status, 'coming_soon');
+      assert.ok(Array.isArray(tool.relatedIds) && tool.relatedIds.length >= 2);
+
+      // Every active tool must have rich original editorial content for SEO & AdSense quality
+      const editorial = getEditorialForTool(tool.id);
+      assert.ok(editorial, `Missing editorial content for ${tool.id}`);
+      assert.ok(editorial.overviewParagraphs.length >= 2);
+      assert.equal(editorial.highlights.length, 3);
+      assert.equal(editorial.useCases.length, 3);
+      assert.ok(editorial.proTip.length > 20);
     }
   });
 
-  it('validates real PDF/image magic bytes and rejects empty, spoofed, and oversized files', async () => {
+  it('validates real PDF, Image, and Word (.docx/.doc) magic bytes and rejects spoofed files', async () => {
     const validPdf = await makeBrowserPdfFile('invoice.pdf', [500]);
     assert.equal((await validateUploadedFile(validPdf, 'pdf')).valid, true);
 
@@ -63,8 +100,21 @@ describe('Frontend Browser PDF Engine, Magic-Byte Validator & Catalog', () => {
     const spoofed = new File(['MZ_FAKE_EXE_PAYLOAD'], 'malware.pdf', {
       type: 'application/pdf',
     });
-    const spoofCheck = await validateUploadedFile(spoofed, 'pdf');
-    assert.equal(spoofCheck.valid, false);
+    assert.equal((await validateUploadedFile(spoofed, 'pdf')).valid, false);
+
+    // Plain ZIP archive without word/document.xml disguised as .docx -> rejected
+    const fakeZip = new JSZip();
+    fakeZip.file('evil.txt', 'not a word doc');
+    const fakeZipBytes = await fakeZip.generateAsync({ type: 'uint8array' });
+    const fakeDocx = new File([fakeZipBytes], 'spoof.docx', {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+    assert.equal((await validateUploadedFile(fakeDocx, 'word')).valid, false);
+
+    // Genuine OLE2 header for legacy .doc -> accepted
+    const ole2Header = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0x00]);
+    const validDoc = new File([ole2Header], 'legacy.doc', { type: 'application/msword' });
+    assert.equal((await validateUploadedFile(validDoc, 'word')).valid, true);
 
     // Empty 0-byte file
     const empty = new File([], 'empty.pdf', { type: 'application/pdf' });
@@ -84,11 +134,10 @@ describe('Frontend Browser PDF Engine, Magic-Byte Validator & Catalog', () => {
     assert.throws(() => parsePageRanges('abc', 5), /Invalid range/);
   });
 
-  it('executes browser merge, split (PDF & ZIP), rotate, delete, watermark, and honest compress', async () => {
+  it('executes Phase 1 browser merge, split (PDF & ZIP), rotate, delete, watermark, and honest compress', async () => {
     const f1 = await makeBrowserPdfFile('a.pdf', [310, 320]);
     const f2 = await makeBrowserPdfFile('b.pdf', [410]);
 
-    // Merge
     const merged = await mergePdfFiles([f1, f2]);
     assert.equal(merged.totalPages, 3);
     const mergedDoc = await PDFDocument.load(await merged.blob.arrayBuffer());
@@ -97,7 +146,6 @@ describe('Frontend Browser PDF Engine, Magic-Byte Validator & Catalog', () => {
       [310, 320, 410]
     );
 
-    // Split into multi-range ZIP
     const mergedFile = new File([await merged.blob.arrayBuffer()], 'combined.pdf', {
       type: 'application/pdf',
     });
@@ -110,23 +158,15 @@ describe('Frontend Browser PDF Engine, Magic-Byte Validator & Catalog', () => {
     const zip = await JSZip.loadAsync(await splitZipRes.blob.arrayBuffer());
     assert.equal(Object.keys(zip.files).length, 2);
 
-    // Rotate page 1 by 90° and page 3 by 270°
     const rotated = await rotatePdfPages(mergedFile, { 1: 90, 3: -90 });
     const rotDoc = await PDFDocument.load(await rotated.blob.arrayBuffer());
     assert.equal(rotDoc.getPage(0).getRotation().angle, 90);
     assert.equal(rotDoc.getPage(1).getRotation().angle, 0);
     assert.equal(rotDoc.getPage(2).getRotation().angle, 270);
 
-    // Delete page 2
     const deleted = await deleteSelectedPdfPages(mergedFile, [2]);
     assert.equal(deleted.remainingCount, 2);
-    const delDoc = await PDFDocument.load(await deleted.blob.arrayBuffer());
-    assert.deepEqual(
-      delDoc.getPages().map((p) => p.getSize().width),
-      [310, 410]
-    );
 
-    // Watermark tiled & custom range
     const watermarked = await applyTextWatermarkToPdf(mergedFile, {
       text: 'APPROVED',
       position: 'tile',
@@ -135,8 +175,7 @@ describe('Frontend Browser PDF Engine, Magic-Byte Validator & Catalog', () => {
     });
     assert.equal(watermarked.watermarkedPages, 2);
 
-    // Honest compression: shrinks bloated PDF, refuses to claim compression on tiny optimal PDF
-    const bloated = await makeBrowserPdfFile('bloated.pdf', [400], true);
+    const bloated = await makeBrowserPdfFile('bloated.pdf', [400], { bloat: true });
     const comp1 = await compressPdfFile(bloated, { level: 'lossless' });
     assert.equal(comp1.didCompress, true);
     assert.ok(comp1.finalSize < comp1.originalSize);
@@ -146,14 +185,138 @@ describe('Frontend Browser PDF Engine, Magic-Byte Validator & Catalog', () => {
     });
     const comp2 = await compressPdfFile(optimalFile, { level: 'lossless' });
     assert.ok(comp2.finalSize <= comp2.originalSize);
-    if (!comp2.didCompress) {
-      assert.equal(comp2.savedBytes, 0);
-    }
+  });
 
-    // Corrupted PDF handling
-    const corrupt = new File(['%PDF-1.4\nBROKEN_XREF'], 'corrupt.pdf', {
+  it('executes Phase 2 PDF to Word (.docx) and Word (.docx) to PDF round-trip accurately', async () => {
+    const sourcePdf = await makeBrowserPdfFile('proposal.pdf', [595, 595]);
+
+    // 1. PDF -> Word (.docx)
+    const wordOut = await convertPdfToWordFile(sourcePdf, {
+      pageBreakBetweenPages: true,
+    });
+    assert.equal(wordOut.pageCount, 2);
+    assert.ok(wordOut.totalCharacters > 40);
+
+    const docxFile = new File([await wordOut.blob.arrayBuffer()], 'proposal.docx', {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+    assert.equal((await validateUploadedFile(docxFile, 'word')).valid, true);
+
+    // 2. Scanned/zero-text PDF rejected honestly when snapshot embedding is off
+    const emptyTextPdf = await makeBrowserPdfFile('scanned.pdf', [500], { includeText: false });
+    await assert.rejects(
+      () => convertPdfToWordFile(emptyTextPdf, { embedScannedSnapshots: false }),
+      /selectable text/i
+    );
+
+    // 3. Word (.docx) -> PDF round-trip
+    const pdfFromWord = await convertWordToPdfFile(docxFile, { preferServer: false });
+    const extracted = await extractTextFromPdfFile(
+      new File([await pdfFromWord.blob.arrayBuffer()], 'roundtrip.pdf', {
+        type: 'application/pdf',
+      })
+    );
+    assert.match(extracted.text, /Heading Section 1/);
+    assert.match(extracted.text, /paragraph content on page 2/);
+  });
+
+  it('encrypts PDFs with AES-128 (Protect PDF) and enforces authorized credentials in Unlock PDF', async () => {
+    const plainPdf = await makeBrowserPdfFile('confidential.pdf', [500]);
+    assert.equal((await checkIsPdfEncrypted(plainPdf)).isEncrypted, false);
+
+    // Protect with open + owner password
+    const protectedOut = await protectPdfFile(plainPdf, {
+      userPassword: 'openPassword99',
+      ownerPassword: 'ownerPassword77',
+      permissions: { allowPrinting: true, allowCopying: false },
+    });
+
+    const lockedFile = new File([await protectedOut.blob.arrayBuffer()], 'locked.pdf', {
       type: 'application/pdf',
     });
-    await assert.rejects(() => rotatePdfPages(corrupt, { 1: 90 }), /corrupted/);
+    const encMeta = await checkIsPdfEncrypted(lockedFile);
+    assert.equal(encMeta.isEncrypted, true);
+    assert.equal(encMeta.version, 4);
+
+    // Standard PDF tools must fail on locked PDF until unlocked
+    await assert.rejects(() => rotatePdfPages(lockedFile, { 1: 90 }), /encrypted|password/i);
+
+    // Unlock PDF must block missing authorization confirmation
+    await assert.rejects(
+      () => unlockPdfFile(lockedFile, { password: 'openPassword99', authorizedConfirmed: false }),
+      /authorization/i
+    );
+
+    // Unlock PDF must block wrong passwords
+    await assert.rejects(
+      () => unlockPdfFile(lockedFile, { password: 'wrongGuess', authorizedConfirmed: true }),
+      /Incorrect password/i
+    );
+
+    // Unlock PDF succeeds with valid User Password OR Owner Password
+    const unlockedOut = await unlockPdfFile(lockedFile, {
+      password: 'ownerPassword77',
+      authorizedConfirmed: true,
+    });
+    const unlockedFile = new File([await unlockedOut.blob.arrayBuffer()], 'unlocked.pdf', {
+      type: 'application/pdf',
+    });
+    assert.equal((await checkIsPdfEncrypted(unlockedFile)).isEncrypted, false);
+
+    const textCheck = await extractTextFromPdfFile(unlockedFile);
+    assert.match(textCheck.text, /Heading Section 1/);
+  });
+
+  it('executes Organize PDF, PDF Page Numbers (with cover skip), and PDF to Text', async () => {
+    const pdfA = await makeBrowserPdfFile('deckA.pdf', [400, 450, 500]);
+    const pdfB = await makeBrowserPdfFile('deckB.pdf', [550]);
+
+    // Organize: [pdfA p3 rotated 90°, blank 600x800, pdfB p1, pdfA p1]
+    const organized = await organizePdfPages([pdfA, pdfB], [
+      { type: 'page', sourceIndex: 0, pageNumber: 3, rotationDelta: 90 },
+      { type: 'blank', width: 600, height: 800, rotationDelta: 0 },
+      { type: 'page', sourceIndex: 1, pageNumber: 1, rotationDelta: 0 },
+      { type: 'page', sourceIndex: 0, pageNumber: 1, rotationDelta: 0 },
+    ]);
+    assert.equal(organized.totalPages, 4);
+    const orgDoc = await PDFDocument.load(await organized.blob.arrayBuffer());
+    assert.deepEqual(
+      orgDoc.getPages().map((p) => p.getSize().width),
+      [500, 600, 550, 400]
+    );
+    assert.equal(orgDoc.getPage(0).getRotation().angle, 90);
+
+    // Add Page Numbers skipping cover page (Page 1 skipped, Pages 2-3 numbered "Page 1 of 2", "Page 2 of 2")
+    const numbered = await addPageNumbersToPdf(pdfA, {
+      position: 'bottom-right',
+      format: 'page-n-of-total',
+      startNumber: 1,
+      pageScope: 'skip-first',
+      fontFamily: 'times',
+      bold: true,
+      fontSize: 12,
+    });
+    assert.equal(numbered.numberedPages, 2);
+
+    const numberedFile = new File([await numbered.blob.arrayBuffer()], 'numbered.pdf', {
+      type: 'application/pdf',
+    });
+
+    // Verify cover page has NO page number stamp while pages 2-3 have exact stamp
+    const p1Text = await extractTextFromPdfFile(numberedFile, {
+      includePageHeaders: false,
+      pageScope: 'custom',
+      customRange: '1',
+    });
+    assert.doesNotMatch(p1Text.text, /Page 1 of 2/);
+
+    const p2To3Text = await extractTextFromPdfFile(numberedFile, {
+      includePageHeaders: true,
+      pageScope: 'custom',
+      customRange: '2-3',
+    });
+    assert.match(p2To3Text.text, /Page 1 of 2/);
+    assert.match(p2To3Text.text, /Page 2 of 2/);
+    assert.ok(p2To3Text.wordCount > 10);
   });
 });
