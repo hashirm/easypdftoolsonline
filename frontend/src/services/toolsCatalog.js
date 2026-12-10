@@ -640,7 +640,7 @@ export const AI_POWERED_TOOLS = [
     category: 'ai',
     isAi: true,
     phase: 3,
-    icon: 'Sparkles',
+    icon: 'FileSearch',
     accentBg: 'bg-violet-50 text-violet-600 border-violet-200',
     accentSolid: 'bg-violet-600 hover:bg-violet-700',
     popular: true,

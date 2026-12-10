@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Sparkles, Shield } from 'lucide-react';
+import { Check, Shield } from 'lucide-react';
 import SeoHead from '../components/SeoHead';
 
 export default function PricingPage() {
@@ -75,7 +75,7 @@ export default function PricingPage() {
               <div className="flex items-center justify-between">
                 <h2 className="text-xl font-bold text-slate-900">Pro Workspace</h2>
                 <span className="inline-flex items-center gap-1 rounded-full bg-slate-200/80 px-3 py-1 text-xs font-semibold text-slate-700">
-                  <Sparkles className="h-3 w-3" /> Future Pro Roadmap
+                  Future Pro Roadmap
                 </span>
               </div>
               <div className="mt-4 flex items-baseline gap-1">

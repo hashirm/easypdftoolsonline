@@ -5,7 +5,6 @@ import {
   Trash2,
   Download,
   RefreshCw,
-  Sparkles,
   CheckCircle2,
 } from 'lucide-react';
 import ToolPageLayout from '../components/ToolPageLayout';
@@ -333,7 +332,6 @@ export default function PdfToExcelTool() {
             />
             <div>
               <span className="inline-flex items-center gap-1 font-bold text-slate-900">
-                <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
                 Enhance irregular or borderless tables with Gemini AI structuring (Optional)
               </span>
               <p className="mt-0.5 text-slate-600">

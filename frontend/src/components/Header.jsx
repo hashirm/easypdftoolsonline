@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { Menu, X, ChevronDown, Sparkles, ShieldCheck } from 'lucide-react';
+import { Menu, X, ChevronDown, ShieldCheck } from 'lucide-react';
 import {
   PHASE_1_TOOLS,
   PHASE_2_TOOLS,
@@ -125,7 +125,6 @@ export default function Header({ onOpenAuthModal }) {
                 }`
               }
             >
-              <Sparkles className="h-3.5 w-3.5 text-violet-600" />
               <span>AI Powered Tools</span>
               <ChevronDown
                 className={`h-3.5 w-3.5 transition-transform duration-150 ${
@@ -139,7 +138,6 @@ export default function Header({ onOpenAuthModal }) {
                 <div className="rounded-2xl border border-violet-200/90 bg-white p-3.5 shadow-xl shadow-violet-950/10">
                   <div className="mb-2.5 flex items-center justify-between border-b border-slate-100 pb-2">
                     <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-violet-700">
-                      <Sparkles className="h-3 w-3" />
                       AI Document Intelligence
                     </span>
                     <Link
@@ -210,7 +208,6 @@ export default function Header({ onOpenAuthModal }) {
             onClick={() => onOpenAuthModal('signup')}
             className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700"
           >
-            <Sparkles className="h-3.5 w-3.5" />
             Sign Up
           </button>
         </div>
@@ -246,7 +243,6 @@ export default function Header({ onOpenAuthModal }) {
               onClick={() => setMobileMenuOpen(false)}
               className="flex items-center gap-1.5 rounded-lg bg-violet-50/70 px-3 py-2 text-sm font-bold text-violet-700"
             >
-              <Sparkles className="h-4 w-4 text-violet-600" />
               AI Powered Tools
             </NavLink>
             <div className="grid grid-cols-2 gap-1.5 pl-2 pt-0.5">

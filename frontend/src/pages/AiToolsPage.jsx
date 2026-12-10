@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Sparkles, ShieldCheck, Cpu, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { ShieldCheck, Cpu, ArrowRight, CheckCircle2 } from 'lucide-react';
 import SeoHead from '../components/SeoHead';
 import ToolCard from '../components/ToolCard';
 import AdSlot from '../components/AdSlot';
@@ -38,7 +38,6 @@ export default function AiToolsPage() {
       <section className="relative overflow-hidden border-b border-slate-200/80 bg-gradient-to-b from-violet-50/80 via-indigo-50/40 to-white py-14 sm:py-20">
         <div className="mx-auto max-w-5xl px-4 text-center sm:px-6 lg:px-8">
           <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-violet-200 bg-white px-3.5 py-1.5 text-xs font-bold text-violet-700 shadow-2xs">
-            <Sparkles className="h-3.5 w-3.5 text-violet-600" />
             <span>Intelligent Document Suite • Zero Account Required</span>
           </div>
 

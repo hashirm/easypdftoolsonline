@@ -8,7 +8,6 @@ import {
   Download,
   RefreshCw,
   KeyRound,
-  Sparkles,
 } from 'lucide-react';
 import ToolPageLayout from '../components/ToolPageLayout';
 import FileDropzone from '../components/FileDropzone';
@@ -198,7 +197,6 @@ export default function AiOcrTool() {
             </div>
 
             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-white px-3 py-1 text-xs font-semibold text-amber-800">
-              <Sparkles className="h-3.5 w-3.5 text-amber-600" />
               {result.engine === 'tesseract-wasm'
                 ? 'Browser Tesseract WASM'
                 : 'Gemini Multimodal Vision AI'}

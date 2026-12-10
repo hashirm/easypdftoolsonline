@@ -6,7 +6,6 @@ import {
   FileText,
   Trash2,
   Download,
-  Sparkles,
   Loader2,
   KeyRound,
   AlertTriangle,
@@ -294,7 +293,6 @@ export default function ChatWithPdfTool() {
                     >
                       {msg.role === 'assistant' && msg.engine && (
                         <div className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-indigo-600">
-                          <Sparkles className="h-3 w-3" />
                           <span>
                             {msg.usedFallback ? 'Local Passage Retrieval' : 'Gemini AI'}
                           </span>
