@@ -1,3 +1,5 @@
+import JSZip from 'jszip';
+
 export const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
 export const MAX_BATCH_FILES = 20;
 
@@ -27,7 +29,7 @@ export function triggerBlobDownload(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 15000);
 }
 
-async function readMagicBytes(file, length = 16) {
+async function readMagicBytes(file, length = 32) {
   const slice = file.slice(0, Math.min(file.size, length));
   const buffer = await slice.arrayBuffer();
   return new Uint8Array(buffer);
@@ -70,10 +72,34 @@ function detectImageFormat(bytes) {
   return null;
 }
 
+function hasZipSignature(bytes) {
+  return (
+    bytes.length >= 4 &&
+    bytes[0] === 0x50 &&
+    bytes[1] === 0x4b &&
+    (bytes[2] === 0x03 || bytes[2] === 0x05 || bytes[2] === 0x07) &&
+    (bytes[3] === 0x04 || bytes[3] === 0x06 || bytes[3] === 0x08)
+  );
+}
+
+function hasOle2Signature(bytes) {
+  return (
+    bytes.length >= 8 &&
+    bytes[0] === 0xd0 &&
+    bytes[1] === 0xcf &&
+    bytes[2] === 0x11 &&
+    bytes[3] === 0xe0 &&
+    bytes[4] === 0xa1 &&
+    bytes[5] === 0xb1 &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0xe1
+  );
+}
+
 /**
  * Validates file size, extension, and actual binary magic bytes.
  * @param {File} file
- * @param {'pdf' | 'image'} expectedType
+ * @param {'pdf' | 'image' | 'word'} expectedType
  * @returns {Promise<{ valid: boolean, error?: string, detectedFormat?: string }>}
  */
 export async function validateUploadedFile(file, expectedType = 'pdf') {
@@ -115,6 +141,47 @@ export async function validateUploadedFile(file, expectedType = 'pdf') {
       };
     }
     return { valid: true, detectedFormat };
+  }
+
+  if (expectedType === 'word') {
+    if (lowerName.endsWith('.docx')) {
+      if (!hasZipSignature(headerBytes)) {
+        return {
+          valid: false,
+          error: `"${file.name}" does not match a valid DOCX document signature.`,
+        };
+      }
+      try {
+        const zip = await JSZip.loadAsync(await file.arrayBuffer());
+        if (!zip.file('word/document.xml')) {
+          return {
+            valid: false,
+            error: `"${file.name}" is a ZIP archive, not a valid Microsoft Word (.docx) document.`,
+          };
+        }
+      } catch {
+        return {
+          valid: false,
+          error: `"${file.name}" appears to be corrupted and could not be opened as a DOCX document.`,
+        };
+      }
+      return { valid: true, detectedFormat: 'docx' };
+    }
+
+    if (lowerName.endsWith('.doc')) {
+      if (!hasOle2Signature(headerBytes)) {
+        return {
+          valid: false,
+          error: `"${file.name}" does not match a valid Microsoft Word (.doc) binary signature.`,
+        };
+      }
+      return { valid: true, detectedFormat: 'doc' };
+    }
+
+    return {
+      valid: false,
+      error: `"${file.name}" is not a supported Word document. Please upload a .docx or .doc file.`,
+    };
   }
 
   return { valid: true };

@@ -478,6 +478,166 @@ export const TOOL_EDITORIAL_CONTENT = {
     proTip:
       'Enable "Preserve line-by-line & column spacing" when extracting text from financial statements, receipts, or code listings so aligned columns stay legible.',
   },
+
+  'ai-pdf-summarizer': {
+    overviewHeading: 'Condense Lengthy Reports, Research Papers, and Contracts into Cited Takeaways',
+    overviewParagraphs: [
+      'Professionals and students regularly face 40-to-120-page PDF deliverables—quarterly earnings releases, clinical research papers, vendor RFPs, regulatory filings, and dense policy manuals—when they need core decisions, risks, and figures in minutes. AI PDF Summarizer parses the embedded text layer of every page in your document and synthesizes structured, easy-to-scan summaries tailored to how you work.',
+      'You can switch between four purpose-built output formats: an Executive Overview with key bullet points, high-signal Bulleted Takeaways, a chronological Section-by-Section Breakdown, or Academic Study Notes. Every generated summary preserves [Page X] citations so you can jump straight to the exact page in your original PDF to verify numbers or clauses before sharing.',
+    ],
+    highlights: [
+      {
+        title: 'Four Tailored Summary Formats',
+        description:
+          'Choose Executive Overview, Key Bullet Points, Section-by-Section Breakdown, or Academic Study Notes.',
+      },
+      {
+        title: 'Verifiable [Page X] Citations',
+        description:
+          'Every major takeaway references the source PDF page number so you can audit facts effortlessly.',
+      },
+      {
+        title: 'Export to PDF, Word, or Text',
+        description:
+          'Copy your summary in one click or download a clean formatted .pdf, editable .docx, or .txt brief.',
+      },
+    ],
+    useCases: [
+      'Distilling 50-page industry whitepapers and market reports into a one-page executive briefing before client meetings.',
+      'Turning dense university journal articles and textbook chapters into structured exam study notes.',
+      'Reviewing long vendor proposals, leases, and service agreements to spot obligations, dates, and deliverables quickly.',
+    ],
+    proTip:
+      'Use AI PDF Summarizer first for a bird’s-eye overview of a long report, then open Chat with PDF to ask targeted follow-up questions about specific tables or clauses.',
+  },
+
+  'chat-with-pdf': {
+    overviewHeading: 'Interactive Document Q&A Grounded Strictly on Your PDF Pages',
+    overviewParagraphs: [
+      'Ctrl+F keyword search only works when you already know the exact terminology an author used. If you search for "cancellation fee" in a lease that calls it "early termination liquidated damages", traditional search comes up empty. Chat with PDF lets you ask natural-language questions about any selectable PDF and receive direct, conversational answers grounded in your document’s actual text.',
+      'Behind the scenes, your browser indexes every page locally and applies BM25 relevance retrieval to surface the highest-signal page passages for each question—even across 100-page manuals—before generating an answer with explicit [Page X] references. You retain full visibility into which pages informed each answer, and you can export your complete Q&A transcript anytime.',
+    ],
+    highlights: [
+      {
+        title: 'Smart Multi-Page Retrieval',
+        description:
+          'BM25 passage ranking pinpoints relevant sections across long multi-chapter PDFs in milliseconds.',
+      },
+      {
+        title: 'Grounded Answers with Citations',
+        description:
+          'Answers stick strictly to your uploaded document and include [Page X] references for rapid verification.',
+      },
+      {
+        title: 'Multi-Turn Follow-Up Context',
+        description:
+          'Ask clarifying follow-up questions naturally and export your entire research session as a UTF-8 .txt log.',
+      },
+    ],
+    useCases: [
+      'Querying technical hardware manuals, API handbooks, and employee onboarding guides for exact procedures.',
+      'Asking targeted questions about deadlines, warranties, and indemnification clauses inside commercial contracts.',
+      'Studying complex academic papers by asking for plain-English explanations of methodology and findings.',
+    ],
+    proTip:
+      'Ask specific, structured questions—such as "List every deadline and dollar amount mentioned with page numbers"—to pull instant checklists out of dense contracts.',
+  },
+
+  'pdf-translator': {
+    overviewHeading: 'Context-Aware Multi-Language PDF Translation Across 25+ Languages',
+    overviewParagraphs: [
+      'Copying paragraphs out of a foreign-language PDF into small web translation boxes strips away page boundaries, truncates long documents at character limits, and turns technical or legal terminology into awkward word-for-word phrasing. PDF Translator extracts your document page by page, batches long sections cleanly without cutting sentences in half, and translates your content into natural, idiomatic prose across more than 25 world languages.',
+      'Once translated, our side-by-side workspace lets you review the original source text right alongside the translated output. You can copy the translation immediately or download an editable Microsoft Word (.docx) document that preserves full Unicode typography—including right-to-left scripts like Arabic and Urdu as well as Chinese, Japanese, Korean, Hindi, and European languages.',
+    ],
+    highlights: [
+      {
+        title: '25+ Global Languages',
+        description:
+          'Translate seamlessly between English, Spanish, French, German, Arabic, Urdu, Hindi, Chinese, Japanese, and more.',
+      },
+      {
+        title: 'Side-by-Side Verification View',
+        description:
+          'Compare original page text next to the translated output before exporting your final document.',
+      },
+      {
+        title: 'Full Unicode .DOCX & .TXT Export',
+        description:
+          'Export translations cleanly to Word (.docx), UTF-8 (.txt), or Latin-script PDF without broken characters.',
+      },
+    ],
+    useCases: [
+      'Translating international supplier contracts, customs invoices, and product compliance certificates for internal review.',
+      'Reading foreign-language academic research papers, technical patents, and government bulletins in your native language.',
+      'Preparing multilingual drafts of user manuals, onboarding guides, and travel documentation.',
+    ],
+    proTip:
+      'Translating a 60-page manual when you only need Chapter 2? Select "Custom Page Range" (e.g., 8-14) to translate just those pages in seconds.',
+  },
+
+  'ai-ocr': {
+    overviewHeading: 'Turn Scanned Paper PDFs, Receipts, and Faxes into Searchable Editable Text',
+    overviewParagraphs: [
+      'When a paper document is fed through an office copier or photographed with a phone scanner, each PDF page is stored as a flat grid of pixels—meaning you cannot highlight sentences, search with Ctrl+F, quote paragraphs, or convert it directly into editable Word text. AI OCR bridges the gap between physical paper scans and digital text.',
+      'Our workspace renders each target page at crisp 175 DPI clarity right in your browser and supports two genuine recognition modes: Multimodal Gemini Vision AI (which excels at skewed scans, multi-column print, mixed languages, receipts, and neat handwriting) and an offline-capable Browser WebAssembly Tesseract engine. Export your recognized text straight into Word (.docx) or UTF-8 (.txt).',
+    ],
+    highlights: [
+      {
+        title: 'Multimodal Vision & WASM Modes',
+        description:
+          'Use high-accuracy Gemini Vision AI for complex scans and handwriting, or run local Browser WebAssembly OCR.',
+      },
+      {
+        title: 'Custom Page Range Scanning',
+        description:
+          'OCR an entire scanned packet or target only specific exhibit pages (such as 3-7) for rapid turnaround.',
+      },
+      {
+        title: 'Instant Word (.docx) & .TXT Export',
+        description:
+          'Edit recognized text directly in the preview box before downloading a clean .docx or .txt document.',
+      },
+    ],
+    useCases: [
+      'Digitizing scanned historical contracts, signed leases, and notarized deeds into editable Microsoft Word text.',
+      'Extracting itemized lines from photographed paper receipts, shipping manifests, and medical forms.',
+      'Unlocking non-selectable scanned textbook handouts and archival articles so you can quote, search, or summarize them.',
+    ],
+    proTip:
+      'You can edit any minor typo directly inside the AI OCR result box on screen before clicking "Download Word (.docx)" or "Download .txt".',
+  },
+
+  'pdf-to-excel': {
+    overviewHeading: 'Extract PDF Tables, Financial Statements, and Line Items into Real .XLSX Workbooks',
+    overviewParagraphs: [
+      'Pasting rows from a PDF bank statement, vendor price catalog, or financial table into Excel almost always dumps every number into Column A as a single tangled string. PDF to Excel inspects the exact horizontal (X) and vertical (Y) coordinates of every text cell on your PDF pages to reconstruct genuine rows and aligned columns.',
+      'Our built-in geometric table parser runs 100% locally inside your browser—keeping sensitive financial statements completely private on your device—and can optionally pair with AI column structuring for complex borderless layouts. Preview every extracted worksheet tab in an interactive spreadsheet grid on screen, then download a standards-compliant Microsoft Excel (.xlsx) workbook where currency and numbers are ready for SUM and AVERAGE formulas immediately.',
+    ],
+    highlights: [
+      {
+        title: 'Formula-Ready Native .XLSX Numbers',
+        description:
+          'Automatically types currency and numeric cells as real Excel numbers while keeping leading-zero IDs safe as text.',
+      },
+      {
+        title: 'Interactive Spreadsheet Preview',
+        description:
+          'Switch across extracted worksheet tabs and inspect rows and columns right in your browser before downloading.',
+      },
+      {
+        title: '100% Local Privacy + Optional AI',
+        description:
+          'Geometric table extraction runs locally with zero server upload, plus optional AI structuring for tricky layouts.',
+      },
+    ],
+    useCases: [
+      'Converting monthly PDF bank and credit-card statements into Excel (.xlsx) or CSV for bookkeeping and reconciliation.',
+      'Pulling SKU codes, quantities, and unit prices out of PDF supplier catalogs and purchase orders.',
+      'Extracting statistical tables from government reports, earnings releases, and research papers for pivot-table analysis.',
+    ],
+    proTip:
+      'Have a multi-page transaction table that spans five pages with the same columns? Select "Single Combined Sheet" to stack all pages into one continuous Excel table.',
+  },
 };
 
 export function getEditorialForTool(toolId) {

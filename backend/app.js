@@ -13,6 +13,8 @@ const { isR2Configured } = require('./services/r2StorageService');
 
 const pdfRoutes = require('./routes/pdfRoutes');
 const telemetryRoutes = require('./routes/telemetryRoutes');
+const contactRoutes = require('./routes/contactRoutes');
+const aiRoutes = require('./routes/aiRoutes');
 
 const app = express();
 
@@ -49,11 +51,13 @@ app.use(
       'X-Compressed-Size',
       'X-Did-Compress',
       'X-Compression-Engine',
+      'X-Conversion-Engine',
     ],
   })
 );
 
 app.use(compression());
+app.use('/api/ai', apiLimiter, aiRoutes);
 app.use(express.json({ limit: '512kb' }));
 app.use(express.urlencoded({ extended: false, limit: '512kb' }));
 
@@ -84,6 +88,8 @@ app.get('/api/health', async (_req, res) => {
     capabilities: {
       pdfLib: true,
       sharp: true,
+      aesEncryption: true,
+      ooxmlEngine: true,
       ghostscript: hasGhostscript,
       libreOffice: hasLibreOffice,
     },
@@ -92,6 +98,7 @@ app.get('/api/health', async (_req, res) => {
 
 app.use('/api/pdf', pdfRoutes);
 app.use('/api/telemetry', telemetryRoutes);
+app.use('/api/contact', contactRoutes);
 
 app.use(notFoundHandler);
 app.use(globalErrorHandler);

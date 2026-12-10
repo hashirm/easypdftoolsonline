@@ -1,12 +1,20 @@
 import React, { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { Menu, X, ChevronDown, Sparkles, ShieldCheck } from 'lucide-react';
-import { PHASE_1_TOOLS } from '../services/toolsCatalog';
+import {
+  PHASE_1_TOOLS,
+  PHASE_2_TOOLS,
+  AI_POWERED_TOOLS,
+  ALL_TOOLS,
+} from '../services/toolsCatalog';
 import ToolIcon from './ToolIcon';
+
+const CORE_PDF_TOOLS = [...PHASE_1_TOOLS, ...PHASE_2_TOOLS];
 
 export default function Header({ onOpenAuthModal }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toolsDropdownOpen, setToolsDropdownOpen] = useState(false);
+  const [aiDropdownOpen, setAiDropdownOpen] = useState(false);
 
   const navLinkClass = ({ isActive }) =>
     `text-sm font-medium transition-colors ${
@@ -27,14 +35,14 @@ export default function Header({ onOpenAuthModal }) {
             <span className="text-base font-extrabold tracking-tight text-slate-900">
               Easy <span className="text-indigo-600">PDF Tools</span>
             </span>
-            <span className=" -mt-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+            <span className="-mt-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400">
               Online
             </span>
           </div>
         </Link>
 
         {/* Desktop Navigation */}
-        <nav className="hidden items-center gap-7 md:flex" aria-label="Main navigation">
+        <nav className="hidden items-center gap-6 md:flex" aria-label="Main navigation">
           <NavLink to="/" end className={navLinkClass}>
             Home
           </NavLink>
@@ -58,34 +66,105 @@ export default function Header({ onOpenAuthModal }) {
             </Link>
 
             {toolsDropdownOpen && (
-              <div className="absolute left-1/2 top-full w-[540px] -translate-x-1/2 pt-2">
+              <div className="absolute left-1/2 top-full w-[720px] -translate-x-1/2 pt-2">
                 <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xl shadow-slate-900/10">
                   <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2.5">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                      Essential PDF Suite
+                      Core PDF Suite ({CORE_PDF_TOOLS.length} Tools)
                     </span>
                     <Link
                       to="/tools"
                       onClick={() => setToolsDropdownOpen(false)}
                       className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
                     >
-                      View all tools →
+                      View all {ALL_TOOLS.length} tools →
                     </Link>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {PHASE_1_TOOLS.map((tool) => (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {CORE_PDF_TOOLS.map((tool) => (
                       <Link
                         key={tool.id}
                         to={tool.slug}
                         onClick={() => setToolsDropdownOpen(false)}
-                        className="flex items-start gap-3 rounded-xl p-2.5 transition-colors hover:bg-slate-50"
+                        className="flex items-start gap-2.5 rounded-xl p-2 transition-colors hover:bg-slate-50"
+                      >
+                        <div
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${tool.accentBg}`}
+                        >
+                          <ToolIcon name={tool.icon} className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-semibold text-slate-900">
+                            {tool.name}
+                          </div>
+                          <div className="line-clamp-1 text-[11px] text-slate-500">
+                            {tool.shortDescription}
+                          </div>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* AI Powered Tools Dropdown */}
+          <div
+            className="relative"
+            onMouseEnter={() => setAiDropdownOpen(true)}
+            onMouseLeave={() => setAiDropdownOpen(false)}
+          >
+            <NavLink
+              to="/ai-tools"
+              className={({ isActive }) =>
+                `flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold transition-all ${
+                  isActive
+                    ? 'border-violet-300 bg-violet-50 text-violet-700'
+                    : 'border-violet-200/80 bg-violet-50/50 text-violet-700 hover:border-violet-300 hover:bg-violet-50'
+                }`
+              }
+            >
+              <Sparkles className="h-3.5 w-3.5 text-violet-600" />
+              <span>AI Powered Tools</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                  aiDropdownOpen ? 'rotate-180 text-violet-600' : ''
+                }`}
+              />
+            </NavLink>
+
+            {aiDropdownOpen && (
+              <div className="absolute left-1/2 top-full w-[380px] -translate-x-1/2 pt-2">
+                <div className="rounded-2xl border border-violet-200/90 bg-white p-3.5 shadow-xl shadow-violet-950/10">
+                  <div className="mb-2.5 flex items-center justify-between border-b border-slate-100 pb-2">
+                    <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-violet-700">
+                      <Sparkles className="h-3 w-3" />
+                      AI Document Intelligence
+                    </span>
+                    <Link
+                      to="/ai-tools"
+                      onClick={() => setAiDropdownOpen(false)}
+                      className="text-xs font-semibold text-violet-600 hover:text-violet-800"
+                    >
+                      AI Hub →
+                    </Link>
+                  </div>
+
+                  <div className="space-y-1">
+                    {AI_POWERED_TOOLS.map((tool) => (
+                      <Link
+                        key={tool.id}
+                        to={tool.slug}
+                        onClick={() => setAiDropdownOpen(false)}
+                        className="flex items-start gap-3 rounded-xl p-2.5 transition-colors hover:bg-violet-50/60"
                       >
                         <div
                           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${tool.accentBg}`}
                         >
                           <ToolIcon name={tool.icon} className="h-4 w-4" />
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <div className="text-sm font-semibold text-slate-900">{tool.name}</div>
                           <div className="line-clamp-1 text-xs text-slate-500">
                             {tool.shortDescription}
@@ -99,6 +178,9 @@ export default function Header({ onOpenAuthModal }) {
             )}
           </div>
 
+          <NavLink to="/guides" className={navLinkClass}>
+            Guides
+          </NavLink>
           <NavLink to="/pricing" className={navLinkClass}>
             Pricing
           </NavLink>
@@ -111,22 +193,22 @@ export default function Header({ onOpenAuthModal }) {
         </nav>
 
         {/* Optional Auth Actions */}
-        <div className="hidden items-center gap-3 md:flex">
-          <span className="hidden items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 lg:inline-flex">
+        <div className="hidden items-center gap-2.5 md:flex">
+          <span className="hidden items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 xl:inline-flex">
             <ShieldCheck className="h-3.5 w-3.5" />
-            No signup needed
+            Free
           </span>
           <button
             type="button"
             onClick={() => onOpenAuthModal('login')}
-            className="rounded-xl px-3.5 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100"
+            className="rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100"
           >
             Log in
           </button>
           <button
             type="button"
             onClick={() => onOpenAuthModal('signup')}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700"
           >
             <Sparkles className="h-3.5 w-3.5" />
             Sign Up
@@ -147,7 +229,7 @@ export default function Header({ onOpenAuthModal }) {
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="border-t border-slate-200 bg-white px-4 pb-6 pt-3 md:hidden">
+        <div className="max-h-[85vh] overflow-y-auto border-t border-slate-200 bg-white px-4 pb-6 pt-3 md:hidden">
           <div className="flex flex-col space-y-2">
             <NavLink
               to="/"
@@ -157,6 +239,30 @@ export default function Header({ onOpenAuthModal }) {
             >
               Home
             </NavLink>
+
+            {/* Mobile AI Powered Tools Section */}
+            <NavLink
+              to="/ai-tools"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center gap-1.5 rounded-lg bg-violet-50/70 px-3 py-2 text-sm font-bold text-violet-700"
+            >
+              <Sparkles className="h-4 w-4 text-violet-600" />
+              AI Powered Tools
+            </NavLink>
+            <div className="grid grid-cols-2 gap-1.5 pl-2 pt-0.5">
+              {AI_POWERED_TOOLS.map((tool) => (
+                <Link
+                  key={tool.id}
+                  to={tool.slug}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-violet-700 hover:bg-violet-50"
+                >
+                  <ToolIcon name={tool.icon} className="h-3.5 w-3.5 text-violet-600" />
+                  {tool.name}
+                </Link>
+              ))}
+            </div>
+
             <NavLink
               to="/tools"
               onClick={() => setMobileMenuOpen(false)}
@@ -164,8 +270,8 @@ export default function Header({ onOpenAuthModal }) {
             >
               All PDF Tools
             </NavLink>
-            <div className="grid grid-cols-2 gap-1.5 pl-2 pt-1">
-              {PHASE_1_TOOLS.map((tool) => (
+            <div className="grid grid-cols-2 gap-1.5 pl-2 pt-0.5">
+              {CORE_PDF_TOOLS.map((tool) => (
                 <Link
                   key={tool.id}
                   to={tool.slug}
@@ -177,6 +283,14 @@ export default function Header({ onOpenAuthModal }) {
                 </Link>
               ))}
             </div>
+
+            <NavLink
+              to="/guides"
+              onClick={() => setMobileMenuOpen(false)}
+              className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+            >
+              PDF Guides
+            </NavLink>
             <NavLink
               to="/pricing"
               onClick={() => setMobileMenuOpen(false)}

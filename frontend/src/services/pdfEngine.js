@@ -2,6 +2,28 @@ import { PDFDocument, StandardFonts, rgb, degrees } from 'pdf-lib';
 import JSZip from 'jszip';
 import { parsePageRanges } from '../utils/pageRanges.js';
 import { sanitizeBaseName } from './fileValidation.js';
+import {
+  encryptPdfBytes,
+  decryptPdfBytes,
+  inspectPdfEncryption,
+} from '../utils/pdfCrypto.js';
+import {
+  reconstructPageBlocksFromItems,
+  buildDocxFromPages,
+  convertDocxBytesToPdfBytes,
+  sanitizeForWinAnsi,
+} from '../utils/docxEngine.js';
+import { convertWordToPdfApi } from './api.js';
+
+async function loadPdfJsEngine() {
+  const isBrowser = typeof window !== 'undefined' && typeof document !== 'undefined';
+  if (isBrowser) {
+    const mod = await import('./pdfPreviewService.js');
+    return mod.pdfjsLib;
+  }
+  const nodePdfJsPath = 'pdfjs-dist/legacy/build/pdf.mjs';
+  return import(/* @vite-ignore */ nodePdfJsPath);
+}
 
 function hexToRgbValues(hex = '#4F46E5') {
   const clean = hex.replace('#', '');
@@ -655,4 +677,548 @@ export async function applyTextWatermarkToPdf(
     blob: new Blob([bytes], { type: 'application/pdf' }),
     watermarkedPages: targetPageSet.size,
   };
+}
+
+/**
+ * 9. WORD TO PDF (.doc / .docx -> .pdf)
+ * Primary: Server-side LibreOffice Writer API (/api/pdf/word-to-pdf).
+ * Fallback: Built-in OOXML (.docx) renderer if backend API is offline during static preview.
+ */
+export async function convertWordToPdfFile(
+  file,
+  { preferServer = true } = {},
+  onProgress
+) {
+  const lowerName = (file?.name || '').toLowerCase();
+  const isDocx = lowerName.endsWith('.docx');
+
+  if (preferServer) {
+    try {
+      const apiRes = await convertWordToPdfApi(file, onProgress);
+      if (onProgress) onProgress(100);
+      return {
+        blob: apiRes.blob,
+        engine: apiRes.engine || 'libreoffice',
+        processingMode: 'server',
+      };
+    } catch (err) {
+      if (!err?.isBackendUnavailable && !err?.isNetworkOffline) {
+        throw err;
+      }
+      if (!isDocx) {
+        throw new Error(
+          'Legacy Word 97–2003 (.doc) files require a server LibreOffice instance. Please re-save your file as a modern .docx document in Word or Google Docs to convert it directly in your browser.'
+        );
+      }
+      // Backend not deployed or unreachable -> seamlessly convert .docx locally in the browser
+    }
+  }
+
+  if (!isDocx) {
+    throw new Error(
+      'Legacy binary .doc files require the server-side LibreOffice Writer service. Please start the backend API or convert a .docx document.'
+    );
+  }
+
+  const rawBytes = await file.arrayBuffer();
+  const pdfBytes = await convertDocxBytesToPdfBytes(rawBytes, onProgress);
+  return {
+    blob: new Blob([pdfBytes], { type: 'application/pdf' }),
+    engine: 'browser-ooxml',
+    processingMode: 'browser',
+  };
+}
+
+/**
+ * 10. PDF TO WORD (.pdf -> editable .docx)
+ */
+export async function convertPdfToWordFile(
+  file,
+  {
+    pageBreakBetweenPages = true,
+    embedScannedSnapshots = false,
+    preserveLayoutSpacing = false,
+  } = {},
+  onProgress
+) {
+  const pdfjsLib = await loadPdfJsEngine();
+  const rawBuffer = await file.arrayBuffer();
+  let pdfDoc;
+
+  try {
+    pdfDoc = await pdfjsLib.getDocument({ data: new Uint8Array(rawBuffer) }).promise;
+  } catch (err) {
+    if (err?.name === 'PasswordException') {
+      throw new Error(
+        `"${file.name}" is password-protected. Please unlock it first before converting to Word.`
+      );
+    }
+    throw new Error(`"${file.name}" could not be parsed. It may be corrupted.`);
+  }
+
+  try {
+    const totalPages = pdfDoc.numPages;
+    if (totalPages < 1) {
+      throw new Error(`"${file.name}" contains no pages.`);
+    }
+
+    const pagesData = [];
+    let totalCharacters = 0;
+    let pagesWithText = 0;
+    const scannedPageNumbers = [];
+
+    for (let i = 1; i <= totalPages; i += 1) {
+      const page = await pdfDoc.getPage(i);
+      const viewport = page.getViewport({ scale: 1 });
+      const textContent = await page.getTextContent();
+
+      const reconstructed = reconstructPageBlocksFromItems(
+        textContent.items,
+        textContent.styles || {},
+        {
+          pageWidth: viewport.width,
+          pageHeight: viewport.height,
+          preserveLayoutSpacing,
+        }
+      );
+
+      let snapshotBytes = null;
+      let snapshotMime = null;
+
+      if (reconstructed.charCount > 0) {
+        totalCharacters += reconstructed.charCount;
+        pagesWithText += 1;
+      } else {
+        scannedPageNumbers.push(i);
+        if (embedScannedSnapshots && typeof document !== 'undefined') {
+          const renderViewport = page.getViewport({ scale: 150 / 72 });
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.floor(renderViewport.width));
+          canvas.height = Math.max(1, Math.floor(renderViewport.height));
+          const ctx = canvas.getContext('2d', { alpha: false });
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ canvasContext: ctx, viewport: renderViewport }).promise;
+          const jpgBlob = await canvasToBlob(canvas, 'image/jpeg', 0.85);
+          snapshotBytes = new Uint8Array(await jpgBlob.arrayBuffer());
+          snapshotMime = 'image/jpeg';
+        }
+      }
+
+      pagesData.push({
+        pageNumber: i,
+        widthPt: viewport.width,
+        heightPt: viewport.height,
+        leftMarginPt: reconstructed.leftMarginPt,
+        paragraphs: reconstructed.paragraphs,
+        imageBytes: snapshotBytes,
+        imageMime: snapshotMime,
+      });
+
+      page.cleanup();
+      if (onProgress) {
+        onProgress(Math.round((i / totalPages) * 85));
+      }
+    }
+
+    if (totalCharacters === 0 && !embedScannedSnapshots) {
+      const noTextErr = new Error(
+        `"${file.name}" does not contain any selectable text (it appears to be a scanned image PDF). Enable "Embed visual snapshots for scanned pages" below if you want page images placed into the Word document.`
+      );
+      noTextErr.code = 'NO_SELECTABLE_TEXT';
+      throw noTextErr;
+    }
+
+    const docxBytes = await buildDocxFromPages(pagesData, {
+      title: sanitizeBaseName(file.name),
+      pageBreakBetweenPages,
+    });
+
+    if (onProgress) onProgress(100);
+
+    return {
+      blob: new Blob([docxBytes], {
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      }),
+      pageCount: totalPages,
+      pagesWithText,
+      scannedPageNumbers,
+      totalCharacters,
+    };
+  } finally {
+    await pdfDoc.destroy();
+  }
+}
+
+/**
+ * Helper: Inspects whether an uploaded PDF file is currently password-encrypted.
+ */
+export async function checkIsPdfEncrypted(file) {
+  const bytes = await file.arrayBuffer();
+  return inspectPdfEncryption(bytes);
+}
+
+/**
+ * 11. PROTECT PDF (AES-128 ISO 32000-1 Standard Encryption)
+ */
+export async function protectPdfFile(
+  file,
+  {
+    userPassword = '',
+    ownerPassword = '',
+    permissions = {
+      allowPrinting: true,
+      allowCopying: false,
+      allowModifying: false,
+      allowAnnotating: false,
+    },
+  } = {},
+  onProgress
+) {
+  if (!userPassword || String(userPassword).length < 4) {
+    throw new Error('Please enter a password of at least 4 characters to protect your PDF.');
+  }
+
+  const rawBytes = await file.arrayBuffer();
+  const encryptedBytes = await encryptPdfBytes(
+    rawBytes,
+    {
+      userPassword,
+      ownerPassword: ownerPassword || userPassword,
+      permissions,
+    },
+    onProgress
+  );
+
+  return {
+    blob: new Blob([encryptedBytes], { type: 'application/pdf' }),
+    encryptionStandard: '128-bit AES (ISO 32000-1)',
+  };
+}
+
+/**
+ * 12. UNLOCK PDF (Authorized password-verified decryption only)
+ */
+export async function unlockPdfFile(
+  file,
+  { password = '', authorizedConfirmed = false } = {},
+  onProgress
+) {
+  if (!authorizedConfirmed) {
+    throw new Error(
+      'Please confirm that you are the document owner or have explicit authorization to remove password protection.'
+    );
+  }
+  if (!password || String(password).length === 0) {
+    throw new Error('Please enter the PDF password required to unlock this file.');
+  }
+
+  const rawBytes = await file.arrayBuffer();
+  const unlockedBytes = await decryptPdfBytes(rawBytes, password, onProgress);
+
+  return {
+    blob: new Blob([unlockedBytes], { type: 'application/pdf' }),
+  };
+}
+
+/**
+ * 13. ORGANIZE PDF (Reorder, rotate, duplicate, insert blank pages, append external PDFs, delete)
+ */
+export async function organizePdfPages(sourceFiles = [], pagePlan = [], onProgress) {
+  if (!pagePlan || pagePlan.length === 0) {
+    throw new Error('Cannot create an empty PDF. Keep at least 1 page in your document.');
+  }
+
+  const loadedDocs = new Map();
+  for (let i = 0; i < sourceFiles.length; i += 1) {
+    if (sourceFiles[i]) {
+      loadedDocs.set(i, await loadPdfLibDocument(sourceFiles[i]));
+    }
+  }
+
+  const outDoc = await PDFDocument.create();
+
+  for (let idx = 0; idx < pagePlan.length; idx += 1) {
+    const item = pagePlan[idx];
+
+    if (item.type === 'blank') {
+      const w = Number(item.width) > 50 ? Number(item.width) : 595.28;
+      const h = Number(item.height) > 50 ? Number(item.height) : 841.89;
+      const blankPage = outDoc.addPage([w, h]);
+      const delta = Number(item.rotationDelta) || 0;
+      if (delta % 360 !== 0) {
+        blankPage.setRotation(degrees(((delta % 360) + 360) % 360));
+      }
+    } else {
+      const srcIdx = Number(item.sourceIndex) || 0;
+      const srcDoc = loadedDocs.get(srcIdx);
+      if (!srcDoc) {
+        throw new Error(`Missing source PDF for page item #${idx + 1}.`);
+      }
+      const zeroBasedPage = (Number(item.pageNumber) || 1) - 1;
+      if (zeroBasedPage < 0 || zeroBasedPage >= srcDoc.getPageCount()) {
+        throw new Error(`Page ${item.pageNumber} is out of bounds.`);
+      }
+      const [copiedPage] = await outDoc.copyPages(srcDoc, [zeroBasedPage]);
+      const delta = Number(item.rotationDelta) || 0;
+      if (delta % 360 !== 0) {
+        const currentAngle = copiedPage.getRotation().angle || 0;
+        const nextAngle = (((currentAngle + delta) % 360) + 360) % 360;
+        copiedPage.setRotation(degrees(nextAngle));
+      }
+      outDoc.addPage(copiedPage);
+    }
+
+    if (onProgress) {
+      onProgress(Math.round(((idx + 1) / pagePlan.length) * 90));
+    }
+  }
+
+  const bytes = await outDoc.save({ useObjectStreams: true });
+  if (onProgress) onProgress(100);
+
+  return {
+    blob: new Blob([bytes], { type: 'application/pdf' }),
+    totalPages: pagePlan.length,
+  };
+}
+
+/**
+ * Formats a page number label according to template style.
+ */
+export function formatPageNumberLabel(format, num, total) {
+  switch (format) {
+    case 'page-n':
+      return `Page ${num}`;
+    case 'page-n-of-total':
+      return `Page ${num} of ${total}`;
+    case 'n-slash-total':
+      return `${num} / ${total}`;
+    case 'dash-n-dash':
+      return `- ${num} -`;
+    case 'number':
+    default:
+      return `${num}`;
+  }
+}
+
+/**
+ * 14. PDF PAGE NUMBERS
+ */
+export async function addPageNumbersToPdf(
+  file,
+  {
+    position = 'bottom-center',
+    format = 'page-n-of-total',
+    startNumber = 1,
+    pageScope = 'all',
+    customRange = '',
+    fontFamily = 'helvetica',
+    bold = false,
+    fontSize = 11,
+    colorHex = '#334155',
+    marginPreset = 'standard',
+  } = {},
+  onProgress
+) {
+  const pdfDoc = await loadPdfLibDocument(file);
+  const pages = pdfDoc.getPages();
+  const totalPages = pages.length;
+
+  let targetPages = [];
+  if (pageScope === 'skip-first') {
+    if (totalPages < 2) {
+      throw new Error(
+        'This PDF only has 1 page, so skipping the first page leaves no pages to number.'
+      );
+    }
+    for (let p = 2; p <= totalPages; p += 1) targetPages.push(p);
+  } else if (pageScope === 'custom') {
+    const parsed = parsePageRanges(customRange, totalPages);
+    targetPages = parsed.uniqueSortedPages;
+  } else {
+    for (let p = 1; p <= totalPages; p += 1) targetPages.push(p);
+  }
+
+  if (targetPages.length === 0) {
+    throw new Error('No pages matched your numbering selection.');
+  }
+
+  const targetSet = new Set(targetPages);
+  const FONT_MAP = {
+    helvetica: bold ? StandardFonts.HelveticaBold : StandardFonts.Helvetica,
+    times: bold ? StandardFonts.TimesRomanBold : StandardFonts.TimesRoman,
+    courier: bold ? StandardFonts.CourierBold : StandardFonts.Courier,
+  };
+  const selectedStdFont = FONT_MAP[fontFamily] || FONT_MAP.helvetica;
+  const font = await pdfDoc.embedFont(selectedStdFont);
+
+  const MARGIN_MAP = {
+    compact: 22,
+    standard: 34,
+    generous: 50,
+  };
+  const marginPt = MARGIN_MAP[marginPreset] || 34;
+  const size = Math.min(36, Math.max(7, Number(fontSize) || 11));
+  const safeStart = Math.max(1, Math.floor(Number(startNumber) || 1));
+  const { r, g, b } = hexToRgbValues(colorHex);
+  const color = rgb(r, g, b);
+
+  const displayTotal = safeStart + targetPages.length - 1;
+  let numberedCounter = 0;
+
+  pages.forEach((page, idx) => {
+    const pageNum = idx + 1;
+    if (targetSet.has(pageNum)) {
+      const currentNumber = safeStart + numberedCounter;
+      numberedCounter += 1;
+
+      const label = sanitizeForWinAnsi(
+        formatPageNumberLabel(format, currentNumber, displayTotal)
+      );
+      const textWidth = font.widthOfTextAtSize(label, size);
+      const textHeight = font.heightAtSize(size);
+      const { width, height } = page.getSize();
+
+      const isTop = position.startsWith('top-');
+      const y = isTop
+        ? Math.max(size, height - marginPt - textHeight * 0.75)
+        : Math.min(height - size, marginPt);
+
+      let x = (width - textWidth) / 2;
+      if (position.endsWith('-left')) {
+        x = marginPt;
+      } else if (position.endsWith('-right')) {
+        x = Math.max(marginPt, width - marginPt - textWidth);
+      }
+
+      page.drawText(label, {
+        x,
+        y,
+        size,
+        font,
+        color,
+      });
+    }
+
+    if (onProgress) {
+      onProgress(Math.round(((idx + 1) / totalPages) * 90));
+    }
+  });
+
+  const bytes = await pdfDoc.save({ useObjectStreams: true });
+  if (onProgress) onProgress(100);
+
+  return {
+    blob: new Blob([bytes], { type: 'application/pdf' }),
+    numberedPages: numberedCounter,
+    totalPages,
+  };
+}
+
+/**
+ * 15. PDF TO TEXT (Extract selectable UTF-8 plain text)
+ */
+export async function extractTextFromPdfFile(
+  file,
+  {
+    includePageHeaders = true,
+    preserveLayoutSpacing = false,
+    pageScope = 'all',
+    customRange = '',
+  } = {},
+  onProgress
+) {
+  const pdfjsLib = await loadPdfJsEngine();
+  const rawBuffer = await file.arrayBuffer();
+  let pdfDoc;
+
+  try {
+    pdfDoc = await pdfjsLib.getDocument({ data: new Uint8Array(rawBuffer) }).promise;
+  } catch (err) {
+    if (err?.name === 'PasswordException') {
+      throw new Error(
+        `"${file.name}" is password-protected. Please unlock it first before extracting text.`
+      );
+    }
+    throw new Error(`"${file.name}" could not be parsed. It may be corrupted.`);
+  }
+
+  try {
+    const totalPages = pdfDoc.numPages;
+    if (totalPages < 1) {
+      throw new Error(`"${file.name}" contains no pages.`);
+    }
+
+    let targetPages = [];
+    if (pageScope === 'custom') {
+      const parsed = parsePageRanges(customRange, totalPages);
+      targetPages = parsed.uniqueSortedPages;
+    } else {
+      for (let i = 1; i <= totalPages; i += 1) targetPages.push(i);
+    }
+
+    const pageChunks = [];
+    let pagesWithText = 0;
+
+    for (let idx = 0; idx < targetPages.length; idx += 1) {
+      const pageNum = targetPages[idx];
+      const page = await pdfDoc.getPage(pageNum);
+      const viewport = page.getViewport({ scale: 1 });
+      const textContent = await page.getTextContent();
+
+      const reconstructed = reconstructPageBlocksFromItems(
+        textContent.items,
+        textContent.styles || {},
+        {
+          pageWidth: viewport.width,
+          pageHeight: viewport.height,
+          preserveLayoutSpacing,
+        }
+      );
+
+      const pageBody = preserveLayoutSpacing
+        ? reconstructed.lines.map((l) => l.text).join('\n').trim()
+        : reconstructed.paragraphs.map((p) => p.text).join('\n\n').trim();
+
+      if (pageBody.length > 0) {
+        pagesWithText += 1;
+      }
+
+      if (includePageHeaders) {
+        pageChunks.push(
+          `--- Page ${pageNum} of ${totalPages} ---\n${pageBody || '[No selectable text on this page]'}`
+        );
+      } else if (pageBody) {
+        pageChunks.push(pageBody);
+      }
+
+      page.cleanup();
+      if (onProgress) {
+        onProgress(Math.round(((idx + 1) / targetPages.length) * 95));
+      }
+    }
+
+    const fullText = pageChunks.join('\n\n');
+    const rawTrimmed = fullText.trim();
+    const hasSelectableText = pagesWithText > 0;
+    const words = hasSelectableText ? rawTrimmed.split(/\s+/).filter(Boolean).length : 0;
+    const lines = rawTrimmed ? fullText.split('\n').length : 0;
+
+    if (onProgress) onProgress(100);
+
+    return {
+      text: fullText,
+      blob: new Blob([fullText], { type: 'text/plain;charset=utf-8' }),
+      pageCount: totalPages,
+      extractedPageCount: targetPages.length,
+      pagesWithText,
+      charCount: fullText.length,
+      wordCount: words,
+      lineCount: lines,
+      hasSelectableText,
+    };
+  } finally {
+    await pdfDoc.destroy();
+  }
 }

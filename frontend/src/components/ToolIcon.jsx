@@ -15,6 +15,11 @@ import {
   LayoutGrid,
   Hash,
   AlignLeft,
+  Sparkles,
+  MessageSquareText,
+  Languages,
+  ScanText,
+  Table2,
 } from 'lucide-react';
 
 const ICON_MAP = {
@@ -33,6 +38,11 @@ const ICON_MAP = {
   LayoutGrid,
   Hash,
   AlignLeft,
+  Sparkles,
+  MessageSquareText,
+  Languages,
+  ScanText,
+  Table2,
 };
 
 export default function ToolIcon({ name, className = 'h-6 w-6' }) {

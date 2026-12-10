@@ -7,12 +7,15 @@ import {
   CheckCircle2,
   ShieldCheck,
   Loader2,
+  Lightbulb,
+  BookOpen,
 } from 'lucide-react';
 import SeoHead from './SeoHead';
 import ToolIcon from './ToolIcon';
 import ToolCard from './ToolCard';
 import AdSlot from './AdSlot';
 import { getRelatedTools } from '../services/toolsCatalog';
+import { getEditorialForTool } from '../services/toolEditorialContent';
 
 export default function ToolPageLayout({
   tool,
@@ -26,18 +29,36 @@ export default function ToolPageLayout({
 }) {
   const [openFaq, setOpenFaq] = useState(0);
   const relatedTools = getRelatedTools(tool);
+  const editorial = getEditorialForTool(tool.id);
 
-  const faqStructuredData = {
+  const combinedStructuredData = {
     '@context': 'https://schema.org',
-    '@type': 'FAQPage',
-    mainEntity: (tool.faqs || []).map((f) => ({
-      '@type': 'Question',
-      name: f.question,
-      acceptedAnswer: {
-        '@type': 'Answer',
-        text: f.answer,
+    '@graph': [
+      {
+        '@type': 'SoftwareApplication',
+        name: `${tool.name} — Easy PDF Tools Online`,
+        applicationCategory: 'BusinessApplication',
+        operatingSystem: 'Web Browser (Windows, macOS, Linux, iOS, Android)',
+        url: `https://easypdftoolsonline.com${tool.slug}`,
+        description: tool.longDescription || tool.shortDescription,
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: 'USD',
+        },
       },
-    })),
+      {
+        '@type': 'FAQPage',
+        mainEntity: (tool.faqs || []).map((f) => ({
+          '@type': 'Question',
+          name: f.question,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: f.answer,
+          },
+        })),
+      },
+    ],
   };
 
   return (
@@ -46,12 +67,15 @@ export default function ToolPageLayout({
         title={`${tool.name} Online Free`}
         description={tool.longDescription || tool.shortDescription}
         path={tool.slug}
-        structuredData={faqStructuredData}
+        structuredData={combinedStructuredData}
       />
 
       <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
         {/* Breadcrumb */}
-        <nav className="mb-6 flex items-center gap-1.5 text-xs font-medium text-slate-500" aria-label="Breadcrumb">
+        <nav
+          className="mb-6 flex items-center gap-1.5 text-xs font-medium text-slate-500"
+          aria-label="Breadcrumb"
+        >
           <Link to="/" className="hover:text-indigo-600">
             Home
           </Link>
@@ -124,7 +148,9 @@ export default function ToolPageLayout({
                   <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
                   {progressLabel}
                 </span>
-                {typeof progress === 'number' && <span>{Math.min(100, Math.max(0, progress))}%</span>}
+                {typeof progress === 'number' && (
+                  <span>{Math.min(100, Math.max(0, progress))}%</span>
+                )}
               </div>
               {typeof progress === 'number' && (
                 <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-indigo-200/70">
@@ -157,7 +183,8 @@ export default function ToolPageLayout({
               How to {tool.name} Online
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              Follow these quick steps to generate your output file right in your web browser.
+              Follow these quick steps to generate your output file right in your web browser with
+              zero added watermarks.
             </p>
           </div>
           <ol className="space-y-4 lg:col-span-8">
@@ -174,6 +201,72 @@ export default function ToolPageLayout({
             ))}
           </ol>
         </section>
+
+        {/* Deep Tool-Specific Editorial Guide & Use Cases (High-Value Content for SEO & Users) */}
+        {editorial && (
+          <article className="mt-14 rounded-3xl border border-slate-200 bg-white p-7 sm:p-10">
+            <div className="max-w-3xl">
+              <span className="text-xs font-bold uppercase tracking-widest text-indigo-600">
+                Features & Best Practices
+              </span>
+              <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900">
+                {editorial.overviewHeading}
+              </h2>
+              <div className="mt-4 space-y-4 text-sm leading-relaxed text-slate-600 sm:text-base">
+                {editorial.overviewParagraphs.map((para) => (
+                  <p key={para.slice(0, 40)}>{para}</p>
+                ))}
+              </div>
+            </div>
+
+            {/* 3 Capability Highlights */}
+            <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-3">
+              {editorial.highlights.map((hl) => (
+                <div
+                  key={hl.title}
+                  className="rounded-2xl border border-slate-100 bg-slate-50/70 p-5"
+                >
+                  <h3 className="text-sm font-bold text-slate-900">{hl.title}</h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{hl.description}</p>
+                </div>
+              ))}
+            </div>
+
+            {/* Common Real-World Use Cases + Expert Tip */}
+            <div className="mt-8 grid grid-cols-1 gap-6 border-t border-slate-100 pt-8 lg:grid-cols-12">
+              <div className="lg:col-span-7">
+                <h3 className="text-base font-bold text-slate-900">
+                  Common {tool.name} Workflows
+                </h3>
+                <ul className="mt-3 space-y-2.5 text-sm text-slate-600">
+                  {editorial.useCases.map((uc) => (
+                    <li key={uc.slice(0, 35)} className="flex items-start gap-2.5">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                      <span>{uc}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="flex flex-col justify-between rounded-2xl border border-indigo-100 bg-indigo-50/60 p-5 lg:col-span-5">
+                <div>
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-indigo-700">
+                    <Lightbulb className="h-4 w-4 text-indigo-600" />
+                    <span>Workflow Pro Tip</span>
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-slate-700">{editorial.proTip}</p>
+                </div>
+                <Link
+                  to="/guides"
+                  className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  Explore more PDF tutorials & guides →
+                </Link>
+              </div>
+            </div>
+          </article>
+        )}
 
         {/* Tool-specific FAQs */}
         {tool.faqs && tool.faqs.length > 0 && (

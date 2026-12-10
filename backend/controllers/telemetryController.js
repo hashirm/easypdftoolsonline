@@ -11,6 +11,18 @@ const ALLOWED_TOOLS = new Set([
   'rotate-pdf',
   'delete-pdf-pages',
   'watermark-pdf',
+  'word-to-pdf',
+  'pdf-to-word',
+  'protect-pdf',
+  'unlock-pdf',
+  'organize-pdf',
+  'pdf-page-numbers',
+  'pdf-to-text',
+  'ai-pdf-summarizer',
+  'chat-with-pdf',
+  'pdf-translator',
+  'ai-ocr',
+  'pdf-to-excel',
 ]);
 
 async function recordUsageAndHistory(req, res, next) {
