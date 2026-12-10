@@ -69,29 +69,43 @@ router.post('/', express.json({ limit: '8mb' }), async (req, res, next) => {
     }
 
     let lastError = 'Gemini AI request failed.';
-    for (const modelName of CANDIDATE_MODELS) {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(
-        apiKey.trim()
-      )}`;
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestBody),
-      });
-      const json = await response.json().catch(() => ({}));
+    const trimmedKey = apiKey.trim();
+    const baseEndpoints = trimmedKey.startsWith('AQ.')
+      ? [
+          'https://aiplatform.googleapis.com/v1/publishers/google/models',
+          'https://generativelanguage.googleapis.com/v1beta/models',
+        ]
+      : ['https://generativelanguage.googleapis.com/v1beta/models'];
 
-      if (response.ok) {
-        const text =
-          json?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
-        return res.status(200).json({
-          success: true,
-          text: text.trim(),
-          engine: modelName,
+    for (const baseUrl of baseEndpoints) {
+      for (const modelName of CANDIDATE_MODELS) {
+        const url = `${baseUrl}/${modelName}:generateContent?key=${encodeURIComponent(trimmedKey)}`;
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(requestBody),
         });
-      }
+        const json = await response.json().catch(() => ({}));
 
-      lastError = json?.error?.message || `Gemini API returned HTTP ${response.status}.`;
-      if (response.status !== 404) {
+        if (response.ok) {
+          const text =
+            json?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+          return res.status(200).json({
+            success: true,
+            text: text.trim(),
+            engine: modelName,
+          });
+        }
+
+        lastError = json?.error?.message || `Gemini API returned HTTP ${response.status}.`;
+        if (response.status === 404) continue;
+        if (
+          baseEndpoints.length > 1 &&
+          baseUrl === baseEndpoints[0] &&
+          [400, 401, 403].includes(response.status)
+        ) {
+          break;
+        }
         return res.status(response.status).json({ success: false, error: lastError });
       }
     }

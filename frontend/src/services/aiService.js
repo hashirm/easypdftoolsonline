@@ -13,8 +13,10 @@ import {
 } from '../utils/localNlpEngine.js';
 import { sanitizeBaseName } from './fileValidation.js';
 
-const GEMINI_DIRECT_ENDPOINT =
+const GEMINI_AI_STUDIO_ENDPOINT =
   'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+const GEMINI_VERTEX_EXPRESS_ENDPOINT =
+  'https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent';
 
 async function loadPdfJs() {
   const isBrowser = typeof window !== 'undefined' && typeof document !== 'undefined';
@@ -140,8 +142,12 @@ export async function invokeAiEndpoint({
       body.systemInstruction = { parts: [{ text: systemInstruction }] };
     }
 
+    const directUrl = cleanSessionKey.startsWith('AQ.')
+      ? GEMINI_VERTEX_EXPRESS_ENDPOINT
+      : GEMINI_AI_STUDIO_ENDPOINT;
+
     const { data } = await axios.post(
-      `${GEMINI_DIRECT_ENDPOINT}?key=${encodeURIComponent(cleanSessionKey)}`,
+      `${directUrl}?key=${encodeURIComponent(cleanSessionKey)}`,
       body,
       { timeout: 90000 }
     );

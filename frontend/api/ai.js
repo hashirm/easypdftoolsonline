@@ -77,35 +77,45 @@ export async function executeGeminiRequest({
   }
 
   let lastErrorMsg = 'Gemini AI request failed.';
+  const trimmedKey = apiKey.trim();
+  const baseEndpoints = trimmedKey.startsWith('AQ.')
+    ? [
+        'https://aiplatform.googleapis.com/v1/publishers/google/models',
+        'https://generativelanguage.googleapis.com/v1beta/models',
+      ]
+    : ['https://generativelanguage.googleapis.com/v1beta/models'];
 
-  for (const modelName of CANDIDATE_MODELS) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(
-      apiKey.trim()
-    )}`;
+  for (const baseUrl of baseEndpoints) {
+    for (const modelName of CANDIDATE_MODELS) {
+      const url = `${baseUrl}/${modelName}:generateContent?key=${encodeURIComponent(trimmedKey)}`;
 
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(requestBody),
-    });
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(requestBody),
+      });
 
-    const json = await response.json().catch(() => ({}));
+      const json = await response.json().catch(() => ({}));
 
-    if (response.ok) {
-      const text =
-        json?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
-      if (!text.trim()) {
-        const err = new Error('AI model returned an empty response for this document.');
-        err.statusCode = 422;
-        throw err;
+      if (response.ok) {
+        const text =
+          json?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+        if (!text.trim()) {
+          const err = new Error('AI model returned an empty response for this document.');
+          err.statusCode = 422;
+          throw err;
+        }
+        return { text: text.trim(), engine: modelName };
       }
-      return { text: text.trim(), engine: modelName };
-    }
 
-    lastErrorMsg =
-      json?.error?.message || `Gemini API returned HTTP ${response.status}.`;
-    // Only try fallback model on 404 (model availability in region); stop immediately on 400/401/403/429
-    if (response.status !== 404) {
+      lastErrorMsg = json?.error?.message || `Gemini API returned HTTP ${response.status}.`;
+      // If using an AQ. key and the first endpoint rejected the key type (400/401/403), try the alternate Google endpoint
+      if (response.status === 404) {
+        continue;
+      }
+      if (baseEndpoints.length > 1 && baseUrl === baseEndpoints[0] && [400, 401, 403].includes(response.status)) {
+        break;
+      }
       const err = new Error(lastErrorMsg);
       err.statusCode = response.status >= 400 && response.status < 600 ? response.status : 502;
       throw err;

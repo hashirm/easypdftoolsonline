@@ -1,5 +1,6 @@
 process.env.NODE_ENV = 'test';
 process.env.MONGODB_URI = 'YOUR_MONGODB_ATLAS_CONNECTION_STRING';
+process.env.GEMINI_API_KEY = 'YOUR_GEMINI_API_KEY';
 
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
